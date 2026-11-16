@@ -67,7 +67,7 @@
       check(document.getElementById(`${name}-screen`).classList.contains('active'), `Existing ${name} tab`);
     }
     const frame = document.createElement('iframe');
-    frame.hidden = true;
+    frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
     const loaded = new Promise(resolve => frame.onload = resolve);
     frame.src = '__IMPORT_FIXTURE__';
     document.body.append(frame);
@@ -79,10 +79,40 @@
     const wo = imported.workOrders[0];
     check(wo.dueDate === '2026-11-13', 'Canonical imported WO due date');
     check([...wo.samples, ...wo.testRows].every(row => row.dueDate === wo.dueDate), 'All samples inherit WO deadline');
-    let rejected = false;
-    try { await importer.buildWOsFromSureChemCSV(valid + '123,C6GAS,003,11/20/26,TEST\n'); }
-    catch (error) { rejected = error.message.includes('WO 123: 2026-11-13, 2026-11-20') && error.message.includes('No data was saved'); }
-    check(rejected, 'Reject conflicting import before storage');
+    const conflictCSV = valid + '123,C6GAS,003,11/20/26,TEST\n';
+    const dialog = importer.document.getElementById('due-date-dialog');
+    const dateInput = importer.document.getElementById('resolved-due-date');
+    const waitForDialog = async () => {
+      for(let attempt = 0; attempt < 100 && !dialog.open; attempt++) await new Promise(resolve => setTimeout(resolve, 10));
+      check(dialog.open, 'Due-date selection opens');
+    };
+    const resolving = importer.buildWOsFromSureChemCSV(conflictCSV);
+    await waitForDialog();
+    check(importer.document.getElementById('due-date-message').textContent.includes('123'), 'Prompt identifies WO');
+    check(importer.document.getElementById('due-date-options').textContent.includes('2026-11-20'), 'Prompt shows source dates');
+    importer.document.getElementById('due-date-apply').click();
+    check(dialog.open && !dateInput.checkValidity(), 'Require date selection');
+    dateInput.value = '2026-11-19';
+    importer.document.getElementById('due-date-form').requestSubmit();
+    const resolved = (await resolving).workOrders[0];
+    check(resolved.dueDate === '2026-11-19', 'Accept custom chosen date');
+    check([...resolved.samples, ...resolved.testRows].every(row => row.dueDate === resolved.dueDate), 'Chosen deadline applies to all samples');
+    const cancelling = importer.buildWOsFromSureChemCSV(conflictCSV).then(() => false, error => error.message.includes('No data was saved'));
+    await waitForDialog();
+    check(dateInput.value === '', 'Reset selection on next import');
+    importer.document.getElementById('due-date-cancel').click();
+    check(await cancelling, 'Cancel aborts import');
+    const multiple = importer.buildWOsFromSureChemCSV(conflictCSV + '456,C6GAS,001,11/14/26,TEST\n456,C6GAS,002,11/21/26,TEST\n');
+    await waitForDialog();
+    dateInput.value = '2026-11-20';
+    importer.document.getElementById('due-date-form').requestSubmit();
+    await waitForDialog();
+    check(importer.document.getElementById('due-date-message').textContent.includes('456'), 'Next conflicting WO gets its own prompt');
+    check(dateInput.value === '', 'Each WO needs an explicit date');
+    dateInput.value = '2026-11-21';
+    importer.document.getElementById('due-date-form').requestSubmit();
+    const chosenOrders = (await multiple).workOrders;
+    check(chosenOrders[0].dueDate === '2026-11-20' && chosenOrders[1].dueDate === '2026-11-21', 'Independent dates for multiple WOs');
     check(LabWipDates.iso('2026-02-30') === '', 'Invalid calendar date');
     let invalidRejected = false;
     try { await importer.buildWOsFromSureChemCSV(header + '123,C6GAS,001,2/30/26,TEST\n'); }
@@ -90,7 +120,7 @@
     check(invalidRejected, 'Reject impossible imported date');
     check(!failures.length, failures.join('; '));
     switchView('calendar');
-    result.textContent = 'PASS: calendar views, filters, original modal and save, stage exclusions, date navigation, leap day, DST, original tabs, import deadline normalization and conflict rejection.';
+    result.textContent = 'PASS: calendar views, filters, original modal, navigation, import date normalization, conflict date picker, required selection, custom date, cancellation, and invalid date rejection.';
   } catch (error) {
     result.textContent = `FAIL: ${error.stack}`;
   }
