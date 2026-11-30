@@ -120,7 +120,7 @@ If the DoneSafe account uses mandatory SSO or MFA, request a dedicated API/integ
 - The current behavior is last-write-wins. If two users edit the same data at the same time, the most recent save will replace the older one.
 - [Lab WIP backup SQL](./supabase/lab_wip_backups.sql) installs a private history for work orders, the daily schedule, subcontract labs, and legacy test definitions. It captures the previous value before a changed save or deletion. Per key, it keeps the 20 most recent versions, up to 30 days of daily versions, and the five most recent versions before a deletion or large drop.
 - To investigate an overwrite, inspect `lab_wip_private.state_backups` with an administrator account. Use `source_updated_at` to find the version saved before the incident and compare it with the current state before restoring records.
-- Column visibility still uses local browser storage because it is a personal UI preference, not shared lab data.
+- A test-count column appears in the Work Order Queue when at least one work order in the current view has a positive count for that test.
 - The Field Ops `field-assets` storage bucket is used for uploaded asset photos and client logos.
 - Field Ops imports read-only Salesforce tickets through Supabase. Manual number/URL links remain available as a compatibility fallback.
 

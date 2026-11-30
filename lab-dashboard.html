@@ -128,18 +128,6 @@
 </div>
 <input type="text" id="search" placeholder="Search WO / client / assignee..." oninput="render()" style="width:220px">
 <button class="sort-priority-btn" onclick="sortByPriority()">Priority First</button>
-<div class="column-wrap">
-<button class="column-btn" onclick="toggleColumnSelector()">Columns</button>
-<div id="column-panel" class="column-panel">
-<div class="tb-label" style="margin-bottom:8px;display:block;">Hide / Show Columns</div>
-<div id="column-grid" class="column-grid">
-</div>
-<div class="column-actions">
-<button type="button" class="act-btn" style="padding:3px 8px;" onclick="showAllColumns()">Show All</button>
-<button type="button" class="act-btn" style="padding:3px 8px;" onclick="showColumnsWithData()">Show Columns With Data</button>
-</div>
-</div>
-</div>
 </div>
 <!-- TABLE -->
 <div class="table-container">
@@ -152,7 +140,7 @@
 </thead>
 <tbody id="wo-tbody">
 <tr>
-<td colspan="16">
+<td>
 <div class="empty-state">
 <div class="big">
 </div>No work orders loaded. Click <strong>Import Data</strong> at the top right.</div>

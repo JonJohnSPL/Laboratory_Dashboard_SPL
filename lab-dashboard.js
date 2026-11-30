@@ -4,9 +4,7 @@ const TEST_COLUMNS = [...TEST_CODES];
 const HYDROCARBON_OPTIONS = [...Array.from({length:10}, (_, idx) => `C${idx + 1}`), 'UNKNOWN'];
 const TEST_MINS = { 'AS-BFV_DENSITY':15, 'AS-BFV_MW':15, 'C6GAS':15, 'GC-BFVC6MZ':40, 'GC-BFVC7MZ':40, 'GC-BFVC10MZ':40, 'GC-2103-C10MZ':90, 'C6LIQ':40, 'C10LIQ':40
 };
-const COLUMN_STORAGE_KEY = 'lab-wip-column-visibility';
-let columnVisibility = {};
-const COLUMN_DEFS = [ {key:'number', label:'Work Order', width:170, fixed:true}, {key:'priority', label:'Priority', width:108}, {key:'client', label:'Client', width:175}, {key:'assignedTo', label:'Assigned To', width:160}, {key:'AS-BFV_DENSITY', label:'AS-BFV_DENSITY', width:118}, {key:'AS-BFV_MW', label:'AS-BFV_MW', width:118}, {key:'C6GAS', label:'C6GAS', width:100}, {key:'GC-BFVC6MZ', label:'GC-BFVC6MZ', width:118}, {key:'GC-BFVC7MZ', label:'GC-BFVC7MZ', width:118}, {key:'GC-BFVC10MZ', label:'GC-BFVC10MZ', width:118}, {key:'GC-2103-C10MZ', label:'GC-2103-C10MZ', width:136}, {key:'C6LIQ', label:'C6LIQ', width:100}, {key:'C10LIQ', label:'C10LIQ', width:100}, {key:'estTime', label:'Est. Time', width:108}, {key:'dueDate', label:'Due Date', width:118}, {key:'status', label:'Status', width:148},
+const COLUMN_DEFS = [ {key:'number', label:'Work Order', width:170}, {key:'priority', label:'Priority', width:108}, {key:'client', label:'Client', width:175}, {key:'assignedTo', label:'Assigned To', width:160}, {key:'AS-BFV_DENSITY', label:'AS-BFV_DENSITY', width:118}, {key:'AS-BFV_MW', label:'AS-BFV_MW', width:118}, {key:'C6GAS', label:'C6GAS', width:100}, {key:'GC-BFVC6MZ', label:'GC-BFVC6MZ', width:118}, {key:'GC-BFVC7MZ', label:'GC-BFVC7MZ', width:118}, {key:'GC-BFVC10MZ', label:'GC-BFVC10MZ', width:118}, {key:'GC-2103-C10MZ', label:'GC-2103-C10MZ', width:136}, {key:'C6LIQ', label:'C6LIQ', width:100}, {key:'C10LIQ', label:'C10LIQ', width:100}, {key:'estTime', label:'Est. Time', width:108}, {key:'dueDate', label:'Due Date', width:118}, {key:'status', label:'Status', width:148},
 ];
 const TEST_DEFINITION_STORAGE_KEY = 'lab-wip-test-definitions';
 const LAB_SITE_SELECTION_KEY = 'lab-wip-selected-site-id';
@@ -74,8 +72,7 @@ function getDefaultTestKey(){ return getTestDefinitions()[0]?.key || 'TEST'; }
 function getActiveSetupsForTest(testTypeId){ return labTestSetups.filter(setup => setup.testTypeId === String(testTypeId || '') && setup.splSiteId === selectedLabSiteId && setup.isActive !== false); }
 function getTestHeaderMeta(def){ const setups = getAssignableSetupsForTest(def?.id); if(!setups.length && getActiveSetupsForTest(def?.id).some(setup => setup.isMigrationPlaceholder)) return 'Needs instrument'; return setups.length === 1 ? '1 active setup' : `${setups.length} active setups`; }
 function syncLegacyTestArrays(){ TEST_CODES.splice(0, TEST_CODES.length, ...getTestKeys()); Object.keys(TEST_MINS).forEach(key => delete TEST_MINS[key]); getTestDefinitions().forEach(def => { TEST_MINS[def.key] = Number(def.minutes || 0); }); const fixedColumns = COLUMN_DEFS.filter(col => FIXED_COLUMN_KEYS.includes(col.key)); const trailingColumns = COLUMN_DEFS.filter(col => TRAILING_COLUMN_KEYS.includes(col.key)); COLUMN_DEFS.splice(0, COLUMN_DEFS.length, ...fixedColumns, ...getTestDefinitions().map(def => ({ key:def.key, label:def.label, width:def.columnWidth })), ...trailingColumns); }
-function reconcileColumnVisibility(){ const defaults = {}; COLUMN_DEFS.forEach(col => { defaults[col.key] = true; }); columnVisibility = { ...defaults, ...(columnVisibility || {}) }; COLUMN_DEFS.forEach(col => { if(col.fixed) columnVisibility[col.key] = true; }); }
-function setTestDefinitions(defs){ const source = Array.isArray(defs) ? defs : getDefaultTestDefinitions(); const next = source.map((def, index) => normalizeTestDefinition(def, index)).filter(Boolean).sort((a,b) => a.key.localeCompare(b.key)); testDefinitions = next.length || catalogTestDefinitions.length ? next : getDefaultTestDefinitions(); syncLegacyTestArrays(); reconcileColumnVisibility(); }
+function setTestDefinitions(defs){ const source = Array.isArray(defs) ? defs : getDefaultTestDefinitions(); const next = source.map((def, index) => normalizeTestDefinition(def, index)).filter(Boolean).sort((a,b) => a.key.localeCompare(b.key)); testDefinitions = next.length || catalogTestDefinitions.length ? next : getDefaultTestDefinitions(); syncLegacyTestArrays(); }
 function normalizeTestCode(code){ const raw = String(code || '').trim(); if(!raw) return ''; const normalizedKey = normalizeCatalogKey(raw); if(getTestDefinitionByKey(normalizedKey)) return normalizedKey; const token = normalizeAliasToken(raw); if(!token) return ''; for(const def of getCatalogTestDefinitions()){ for(const alias of def.aliases){ const aliasToken = normalizeAliasToken(alias); if(aliasToken && aliasToken === token) return def.key; } } const relationalAlias = testTypeAliases.find(alias => normalizeAliasToken(alias.alias) === token); return getTestDefinitionById(relationalAlias?.testTypeId)?.key || ''; }
 function getCanonicalTestTypeForRow(row){ const byId = getTestDefinitionById(row?.testTypeId); if(byId) return byId.key; const fromCode = normalizeTestCode(row?.testCode); if(fromCode) return fromCode; const fromType = normalizeTestCode(row?.type); return fromType || ''; }
 function normalizeSetupRow(row){ const counting = String(row?.workloadCounting || row?.workload_counting || row?.countMode || 'per_sample'); return { id:String(row?.id || ''), testTypeId:String(row?.testTypeId || row?.test_type_id || ''), splSiteId:String(row?.splSiteId || row?.spl_site_id || ''), setupKind:String(row?.setupKind || row?.setup_kind || 'instrument'), instrumentId:String(row?.instrumentId || row?.instrument_id || ''), estimatedMinutes:Math.max(0, Number(row?.estimatedMinutes ?? row?.estimated_minutes ?? row?.minutes ?? 0)), workloadCounting:['perRow','per_import_row'].includes(counting) ? 'perRow' : 'perSample', workloadBundle:String(row?.workloadBundle || row?.workload_bundle || row?.groupKey || ''), bundlePriority:Math.max(0, Number(row?.bundlePriority ?? row?.bundle_priority ?? row?.groupRank ?? 0)), isMigrationPlaceholder:row?.isMigrationPlaceholder === true || row?.is_migration_placeholder === true, isActive:row?.isActive !== false && row?.is_active !== false }; }
@@ -654,38 +651,23 @@ select.innerHTML = [...baseOptions, ...testOptions, ...trailingOptions].map(opti
 select.value = [...baseOptions, ...testOptions, ...trailingOptions].some(option => option.value === current) ? current : 'priority';
 sortState.field = select.value;
 }
-function renderWorkOrderTableHeaders(){ const buildHeader = () => COLUMN_DEFS.map(col => { if(FIXED_COLUMN_KEYS.includes(col.key) || TRAILING_COLUMN_KEYS.includes(col.key)){ return `<th class="sortable col-${col.key}" onclick="clickSort('${col.key}')">${esc(col.label)}</th>`; } const def = getTestDefinitionByKey(col.key); const meta = def ? getTestHeaderMeta(def) : ''; return `<th class="num sortable col-${col.key}" onclick="clickSort('${col.key}')">${esc(col.label)}<br><span style="font-size:9px;font-weight:400;color:#4a5568">${esc(meta)}</span></th>`; }).join(''); const queueHead = document.getElementById('wo-table-head'); const pendingHead = document.getElementById('pending-wo-table-head'); if(queueHead) queueHead.innerHTML = `<tr>${buildHeader()}</tr>`; if(pendingHead) pendingHead.innerHTML = `<tr>${buildHeader()}</tr>`; }
+function renderWorkOrderTableHeaders(headId, columns){
+  const header = columns.map(col => {
+    if(FIXED_COLUMN_KEYS.includes(col.key) || TRAILING_COLUMN_KEYS.includes(col.key)){
+      return `<th class="sortable col-${col.key}" onclick="clickSort('${col.key}')">${esc(col.label)}</th>`;
+    }
+    const def = getTestDefinitionByKey(col.key);
+    const meta = def ? getTestHeaderMeta(def) : '';
+    return `<th class="num sortable col-${col.key}" onclick="clickSort('${col.key}')">${esc(col.label)}<br><span style="font-size:9px;font-weight:400;color:#4a5568">${esc(meta)}</span></th>`;
+  }).join('');
+  document.getElementById(headId).innerHTML = `<tr>${header}</tr>`;
+}
 function renderTestTypeOptions(){ const options = getTestDefinitions().map(def => `<option value="${esc(def.key)}">${esc(def.label)}</option>`).join(''); ['f-test-type'].forEach(id => { const select = document.getElementById(id); if(!select) return; const current = select.value; const normalizedCurrent = normalizeTestCode(current); select.innerHTML = options; select.value = getTestDefinitionByKey(current)?.key || getTestDefinitionByKey(normalizedCurrent)?.key || getDefaultTestKey(); }); }
 function renderTestCatalogList(){ const container = document.getElementById('test-catalog-list');
 if(!container) return;
 container.innerHTML = getTestDefinitions().map(def => { const detail = [`${def.minutes} min`, def.countMode === 'perRow' ? 'per row' : 'per sample', def.groupKey ? `group ${def.groupKey} rank ${def.groupRank}` : 'standalone'].join(' | '); return `<div style="border:1px solid var(--border);border-radius:6px;padding:8px;background:var(--surface);"> <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;"> <div> <div style="color:var(--text);font-family:var(--sans);font-size:14px;">${esc(def.label)}</div> <div style="color:var(--muted);font-family:var(--mono);font-size:11px;">${esc(def.key)} | ${esc(detail)}</div> </div> <button type="button" class="act-btn" onclick="editTestCatalogEntry('${esc(def.id)}')">Edit</button> </div> </div>`; }).join('');
 }
-function renderDynamicTestUI(){ renderSortFieldOptions(); renderWorkOrderTableHeaders(); renderTestTypeOptions(); renderColumnSelector(); applyColumnVisibility(); }
-function initColumnVisibility(){ const defaults = {}; COLUMN_DEFS.forEach(col => { defaults[col.key] = true; }); try { const raw = localStorage.getItem(COLUMN_STORAGE_KEY);
-const parsed = raw ? JSON.parse(raw) : {}; columnVisibility = {...defaults, ...(parsed && typeof parsed === 'object' ? parsed : {})}; } catch { columnVisibility = defaults; }
-reconcileColumnVisibility();
-}
-function getVisibleColumnCount(){ return COLUMN_DEFS.filter(col => col.fixed || columnVisibility[col.key] !== false).length;
-}
-function persistColumnVisibility(){ try { localStorage.setItem(COLUMN_STORAGE_KEY, JSON.stringify(columnVisibility)); } catch {}
-}
-function applyColumnVisibility(){ COLUMN_DEFS.forEach(col => { const visible = col.fixed ? true : columnVisibility[col.key] !== false; document.querySelectorAll(`.col-${col.key}`).forEach(el => { el.style.display = visible ? '' : 'none'; }); });
-const tbl = document.getElementById('wo-table');
-if(tbl){ const width = COLUMN_DEFS.reduce((sum,col)=> sum + (columnVisibility[col.key] !== false ? col.width : 0), 0); tbl.style.minWidth = `${Math.max(520, width)}px`; }
-}
-function renderColumnSelector(){ const grid = document.getElementById('column-grid');
-if(!grid) return; grid.innerHTML = COLUMN_DEFS.filter(col => !col.fixed).map(col => ` <label class="column-opt"> <input type="checkbox" ${columnVisibility[col.key] === false ? '' : 'checked'} onchange="setColumnVisibility('${col.key}', this.checked)"> <span>${col.label}</span> </label> `).join('');
-}
-function showAllColumns(){ COLUMN_DEFS.forEach(col => { if(!col.fixed) columnVisibility[col.key] = true; }); applyColumnVisibility(); persistColumnVisibility(); render(); renderColumnSelector(); }
-function showColumnsWithData(){ const visibleWorkOrders = getFilteredWorkOrders(); const testColumnsWithData = new Set(); visibleWorkOrders.forEach(w => { const counts = getWOCounts(w); TEST_CODES.forEach(code => { if(Number(counts?.[code] || 0) > 0) testColumnsWithData.add(code); }); }); COLUMN_DEFS.forEach(col => { if(col.fixed) return; columnVisibility[col.key] = TEST_CODES.includes(col.key) ? testColumnsWithData.has(col.key) : true; }); applyColumnVisibility(); persistColumnVisibility(); render(); renderColumnSelector(); }
-function toggleColumnSelector(){ const panel = document.getElementById('column-panel'); panel.classList.toggle('open');
-}
-function setColumnVisibility(code, isVisible){ const colDef = COLUMN_DEFS.find(col => col.key === code);
-if(colDef?.fixed) return;
-const next = {...columnVisibility, [code]: !!isVisible};
-const visibleCount = COLUMN_DEFS.filter(col => col.fixed || next[col.key] !== false).length;
-if(visibleCount === 0) return; columnVisibility = next; applyColumnVisibility(); persistColumnVisibility(); render();
-}
+function renderDynamicTestUI(){ renderSortFieldOptions(); renderWorkOrderTableHeaders('pending-wo-table-head', COLUMN_DEFS); renderTestTypeOptions(); }
 function aggregateCounts(workOrders){ const totals = blankCounts(); workOrders.forEach(w => { const counts = getWOCounts(w); TEST_CODES.forEach(code => { totals[code] += counts[code] || 0; }); });
 return totals;
 }
@@ -958,15 +940,32 @@ const planRows = report.plan.length ? report.plan.map(p => ` <tr> <td>${esc(p.na
 const taskRows = report.taskBuckets.length ? report.taskBuckets.map(bucket => bucket.tasks.length ? bucket.tasks.map((task, index) => ` <tr> <td>${index === 0 ? esc(bucket.name) : ''}</td> <td>${esc(task.name)}</td> <td>${task.minutes ? fmtMOrZero(task.minutes) : 'Not set'}</td> </tr> `).join('') : ` <tr><td>${esc(bucket.name)}</td><td>No additional tasks</td><td>Not set</td></tr> `).join('') : '<tr><td colspan="3">No additional tasks assigned.</td></tr>';
 const reportTitle = report.isMaster ? 'Daily Run Order - Master Report' : `Daily Run Order - ${report.employeeName}`;
 const html = `<!doctype html> <html> <head> <meta charset="utf-8"> <title>${esc(reportTitle)} ${esc(scheduleState.date || todayISO())}</title> <style> body{font-family:Arial,sans-serif;padding:20px;color:#111;} h1{margin:0 0 4px 0;font-size:24px;} .meta{color:#444;margin-bottom:16px;} table{width:100%;border-collapse:collapse;margin-top:8px;margin-bottom:20px;} th,td{border:1px solid #bbb;padding:6px 8px;font-size:12px;vertical-align:top;text-align:left;} th{background:#f2f2f2;} h2{margin:18px 0 6px 0;font-size:16px;} h3{margin:10px 0 6px 0;font-size:14px;} </style> </head> <body> <h1>${esc(reportTitle)}</h1> <div class="meta">Schedule Date: ${esc(scheduleState.date || todayISO())}</div> <table> <thead> <tr><th>Run</th><th>WO</th><th>Client</th><th>Priority</th><th>Due Date</th><th>Minutes</th><th>Assigned Employees</th><th>Test Assignments</th><th>Notes</th></tr> </thead> <tbody>${runRows}</tbody> </table> <h2>Lane Split</h2> <h3>1. Gas Lane</h3> <table> <thead> <tr><th>Run</th><th>WO</th><th>Client</th><th>Minutes</th><th>Assigned Employees</th><th>Gas Assignments</th></tr> </thead> <tbody>${laneRows(report.gasRows)}</tbody> </table> <h3>2. Liquid Lane</h3> <table> <thead> <tr><th>Lane</th><th>WO</th><th>Client</th><th>Sample</th><th>Hydrocarbon</th><th>Assignees</th></tr> </thead> <tbody>${liquidSampleRows}</tbody> </table> <h2>Employee Workload</h2> <table> <thead> <tr><th>Employee</th><th>Total Time</th><th>Assigned Run Steps</th></tr> </thead> <tbody>${planRows}</tbody> </table> <h2>Additional Tasks</h2> <table> <thead> <tr><th>Employee</th><th>Task</th><th>Time</th></tr> </thead> <tbody>${taskRows}</tbody> </table> </body> </html>`; win.document.open(); win.document.write(html); win.document.close(); win.focus(); win.print();}
-function render(){ renderLabCalendar(); if(appView === 'complete') renderWorkOrderCompletion(); const visibleCols = getVisibleColumnCount();
+function render(){ renderLabCalendar(); if(appView === 'complete') renderWorkOrderCompletion();
 const grpBy=document.getElementById('grp-by').value;
-const search=document.getElementById('search').value.toLowerCase().trim(); document.querySelectorAll('thead th').forEach(th=>{ th.classList.remove('sorted-asc','sorted-desc'); });
- let sorted=getFilteredWorkOrders();
-const activeSortTh = document.querySelector(`thead th.sortable[onclick="clickSort('${sortState.field}')"]`); if (activeSortTh) activeSortTh.classList.add(sortState.dir==='asc' ? 'sorted-asc' : 'sorted-desc');
+const search=document.getElementById('search').value.toLowerCase().trim();
+let sorted=getFilteredWorkOrders();
  if(search)sorted=sorted.filter(w=> String(w.number||'').toLowerCase().includes(search)||getWorkOrderClientLabel(w).toLowerCase().includes(search)||getWorkOrderProjectLabel(w).toLowerCase().includes(search)||(w.location||'').toLowerCase().includes(search) || getWOAssigneeLabel(w).toLowerCase().includes(search) );
- const tbodyId = appView === 'pending' ? 'pending-wo-tbody' : 'wo-tbody';
- const emptyLabel = appView === 'pending' ? 'No work orders are waiting to report.' : 'No work orders match current filters.';
- if(!sorted.length){ document.getElementById(tbodyId).innerHTML=`<tr><td colspan="${visibleCols}"><div class="empty-state"><div class="big"></div>${emptyLabel}</div></td></tr>`; applyColumnVisibility(); updateStats(); renderSchedule(); const ts = new Date().toLocaleTimeString(); document.getElementById(appView === 'pending' ? 'pending-last-update' : 'last-update').textContent=`Updated ${ts}`; return; } const groups={};
+const isPending = appView === 'pending';
+const tableId = isPending ? 'pending-wo-table' : 'wo-table';
+const tbodyId = isPending ? 'pending-wo-tbody' : 'wo-tbody';
+const metricsByOrder = new Map(sorted.map(w => [w, getWOMetrics(w)]));
+let testColumns = getTestDefinitions();
+let columns = COLUMN_DEFS;
+if(!isPending){
+  testColumns = testColumns.filter(def => sorted.some(w => metricsByOrder.get(w).counts[def.key] > 0));
+  const visibleTestKeys = new Set(testColumns.map(def => def.key));
+  columns = COLUMN_DEFS.filter(col => !TEST_CODES.includes(col.key) || visibleTestKeys.has(col.key));
+  renderWorkOrderTableHeaders('wo-table-head', columns);
+  const width = columns.reduce((sum, col) => sum + col.width, 0);
+  document.getElementById(tableId).style.minWidth = `${width}px`;
+}
+const head = document.getElementById(`${tableId}-head`);
+head.querySelectorAll('th').forEach(th => th.classList.remove('sorted-asc','sorted-desc'));
+const activeSortTh = head.querySelector(`th.sortable[onclick="clickSort('${sortState.field}')"]`);
+if(activeSortTh) activeSortTh.classList.add(sortState.dir === 'asc' ? 'sorted-asc' : 'sorted-desc');
+const visibleCols = columns.length;
+const emptyLabel = isPending ? 'No work orders are waiting to report.' : 'No work orders match current filters.';
+if(!sorted.length){ document.getElementById(tbodyId).innerHTML=`<tr><td colspan="${visibleCols}"><div class="empty-state"><div class="big"></div>${emptyLabel}</div></td></tr>`; updateStats(); renderSchedule(); const ts = new Date().toLocaleTimeString(); document.getElementById(isPending ? 'pending-last-update' : 'last-update').textContent=`Updated ${ts}`; return; } const groups={};
 if(grpBy==='none'){ groups['__all__']=sorted; } else if(grpBy==='client'){ for(const w of sorted){ const k=getWorkOrderClientLabel(w)||'Unassigned';
 if(!groups[k])groups[k]=[]; groups[k].push(w); } } else if(grpBy==='priority'){ for(const w of sorted){ const k=w.priority||'NONE';
 if(!groups[k])groups[k]=[]; groups[k].push(w); } } else if(grpBy==='matrix'){ for(const w of sorted){ const k=getPrimaryMatrixGroup(w);
@@ -979,7 +978,7 @@ const priLabels = {CRITICAL:'Critical',HIGH:'High',MEDIUM:'Medium',LOW:'Low',NON
 const rc=grpBy==='client' ?'grp-row grp-cli' :grpBy==='priority' ?`grp-row grp-pri-${grp}` :'grp-row grp-loc';
 const ic=grpBy==='client' ?'' :grpBy==='priority' ?(priIcons[grp] || '') :'';
 const gl=grpBy==='priority' ? (priLabels[grp] || grp) : grp; html+=`<tr class="${rc}"><td colspan="${visibleCols}">${ic} ${esc(gl)}</td></tr>`; } for(const w of wos){ const st=getStatus(w);
-const mins=calcM(w);
+const {minutes:mins, counts} = metricsByOrder.get(w);
 const pri=w.priority||'NONE';
 const sampleCount = Array.isArray(w.samples) && w.samples.length ? w.samples.length : (Array.isArray(w.testRows) ? new Set(w.testRows.map(r=>r.sampleId||'UNASSIGNED')).size : 0);
 const safeNum = esc(w.number);
@@ -987,11 +986,10 @@ const safeNotes = esc(w.notes || '');
 const safeClient = esc(getWorkOrderClientLabel(w));
 const safeProject = esc(getWorkOrderProjectLabel(w));
 const safeAssignedTo = esc(getWOAssigneeLabel(w));
-const counts = getWOCounts(w);
 const priBadge=(pri==='CRITICAL'||pri==='HIGH'||pri==='MEDIUM'||pri==='LOW') ?`<div class="pri-badge pb-${pri}">${pri==='CRITICAL'?'&#128680;':pri==='HIGH'?'&#128293;':pri==='MEDIUM'?'&#9888;&#65039;':'&#128998;'} ${pri}</div>`: `<span style="color:var(--muted);font-size:11px"></span>`;
 const testCell=(v,cls='')=>v?`<span class="tc ${cls}">${v}</span>`:`<span class="tc empty"></span>`;
- const testCells = getTestDefinitions().map(def => { const cls = def.matrixType === 'Calculated' ? 'calc' : def.tone === 'gc' ? 'gc' : def.tone === 'liq' ? 'liq' : ''; return `<td class="num col-${def.key}">${testCell(counts[def.key], cls)}</td>`; }).join('');
- const dueFmt=fmtDate(w.dueDate)||'<span style="color:var(--muted)">Not set</span>'; const unassignedCount=getWOUnassignedTestCount(w); html+=` <tr class="p-${pri}${w.stage===WO_STAGE.DONE?' complete-row':''} wo-clickable-row" data-id="${w.id}" onclick="openModal('${w.id}')" title="Click for work order details"> <td class="col-number"><div class="wo-num">${safeNum}</div>${safeNotes?`<div class="wo-sub">${safeNotes}</div>`:''}${sampleCount?`<div class="wo-sub">${sampleCount} sample(s)</div>`:''}${unassignedCount?`<div class="wo-sub" style="color:var(--danger)">${unassignedCount} setup${unassignedCount===1?'':'s'} unassigned</div>`:''}</td> <td class="col-priority">${priBadge}</td> <td class="col-client" style="font-family:var(--sans);font-size:14px">${safeClient||'<span style="color:var(--muted)"></span>'}${w.projectId ? `<div class="wo-sub">${safeProject}</div>` : ''}</td> <td class="col-assignedTo" style="font-family:var(--mono);font-size:12px">${safeAssignedTo}</td> ${testCells} <td class="col-estTime"><div class="est-time">${fmtMOrZero(mins)}${mins?`<div class="est-mins">${mins} min</div>`:''}${unassignedCount?`<div class="est-mins" style="color:var(--danger)">Excludes unassigned</div>`:''}</div></td> <td class="col-dueDate"><div style="font-family:var(--mono);font-size:12px">${dueFmt}</div></td> <td class="col-status"><span class="sb ${st.cls}">${st.label}</span>${st.dl?`<span class="overdue-info">${st.dl}</span>`:''}</td> </tr>`; } } document.getElementById(tbodyId).innerHTML=html; applyColumnVisibility(); const stamp = `Updated ${new Date().toLocaleTimeString()}`; document.getElementById('last-update').textContent=stamp; const pendingStamp = document.getElementById('pending-last-update'); if(pendingStamp) pendingStamp.textContent=stamp; updateStats(); renderSchedule(); }
+ const testCells = testColumns.map(def => { const cls = def.matrixType === 'Calculated' ? 'calc' : def.tone === 'gc' ? 'gc' : def.tone === 'liq' ? 'liq' : ''; return `<td class="num col-${def.key}">${testCell(counts[def.key], cls)}</td>`; }).join('');
+ const dueFmt=fmtDate(w.dueDate)||'<span style="color:var(--muted)">Not set</span>'; const unassignedCount=getWOUnassignedTestCount(w); html+=` <tr class="p-${pri}${w.stage===WO_STAGE.DONE?' complete-row':''} wo-clickable-row" data-id="${w.id}" onclick="openModal('${w.id}')" title="Click for work order details"> <td class="col-number"><div class="wo-num">${safeNum}</div>${safeNotes?`<div class="wo-sub">${safeNotes}</div>`:''}${sampleCount?`<div class="wo-sub">${sampleCount} sample(s)</div>`:''}${unassignedCount?`<div class="wo-sub" style="color:var(--danger)">${unassignedCount} setup${unassignedCount===1?'':'s'} unassigned</div>`:''}</td> <td class="col-priority">${priBadge}</td> <td class="col-client" style="font-family:var(--sans);font-size:14px">${safeClient||'<span style="color:var(--muted)"></span>'}${w.projectId ? `<div class="wo-sub">${safeProject}</div>` : ''}</td> <td class="col-assignedTo" style="font-family:var(--mono);font-size:12px">${safeAssignedTo}</td> ${testCells} <td class="col-estTime"><div class="est-time">${fmtMOrZero(mins)}${mins?`<div class="est-mins">${mins} min</div>`:''}${unassignedCount?`<div class="est-mins" style="color:var(--danger)">Excludes unassigned</div>`:''}</div></td> <td class="col-dueDate"><div style="font-family:var(--mono);font-size:12px">${dueFmt}</div></td> <td class="col-status"><span class="sb ${st.cls}">${st.label}</span>${st.dl?`<span class="overdue-info">${st.dl}</span>`:''}</td> </tr>`; } } document.getElementById(tbodyId).innerHTML=html; const stamp = `Updated ${new Date().toLocaleTimeString()}`; document.getElementById('last-update').textContent=stamp; const pendingStamp = document.getElementById('pending-last-update'); if(pendingStamp) pendingStamp.textContent=stamp; updateStats(); renderSchedule(); }
 function renderPdfAttachmentInfo(){ const meta = document.getElementById('f-pdf-meta');
 if(!meta) return;
 if(modalPdfAttachment && modalPdfAttachment.name){ const sizeLabel = modalPdfAttachment.size ? ` (${Math.round(modalPdfAttachment.size/1024)} KB)` : ''; meta.innerHTML = `Attached: ${esc(modalPdfAttachment.name)}${sizeLabel} <button type="button" class="act-btn" style="margin-left:8px;padding:2px 6px;" onclick="openCurrentPdfAttachment()">Open</button> <button type="button" class="act-btn" style="margin-left:6px;padding:2px 6px;" onclick="clearCurrentPdfAttachment()">Remove</button>`; } else { meta.textContent = 'No PDF attached'; } }
@@ -1240,10 +1238,6 @@ document.getElementById('employee-input').addEventListener('keydown',e=>{ if(e.k
 document.getElementById('task-name-input').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); addEmployeeTask(); } });
 document.getElementById('task-time-input').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); addEmployeeTask(); } });
 document.getElementById('subcontract-new-lab').addEventListener('keydown',e=>{ if(e.key==='Enter'){ e.preventDefault(); addSubcontractLabFromModal(); } });
-document.addEventListener('click',e=>{ const panel = document.getElementById('column-panel');
-const wrap = e.target?.closest('.column-wrap');
-if(!wrap && panel.classList.contains('open')) panel.classList.remove('open');
-});
 const STORAGE_KEY = 'lab-wip-workorders';
 const SCHEDULE_STORAGE_KEY = 'lab-wip-daily-schedule';
 const SUBCONTRACT_LABS_STORAGE_KEY = 'lab-wip-subcontract-labs';
@@ -1367,6 +1361,6 @@ const _origToggleDone = toggleDone; toggleDone = function(id) { _origToggleDone(
 const _origSaveWO = saveWO; saveWO = function() { if(_origSaveWO()) scheduleSave(); };
 const _origDeleteWO = deleteWO; deleteWO = function() { if(!editId)return;
 if(!confirm('Delete this work order? This cannot be undone.'))return; WOs=WOs.filter(w=>w.id!==editId); closeModal();render(); scheduleSave(); };
-(async function init() { initColumnVisibility(); renderDynamicTestUI(); await (window.authReadyPromise || Promise.resolve()); await loadData(); renderDynamicTestUI(); render(); renderSchedule(); switchView('queue'); startAutoRefresh(); refreshFromSharedStorage();
+(async function init() { renderDynamicTestUI(); await (window.authReadyPromise || Promise.resolve()); await loadData(); renderDynamicTestUI(); render(); renderSchedule(); switchView('queue'); startAutoRefresh(); refreshFromSharedStorage();
 })();
 

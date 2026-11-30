@@ -10,6 +10,47 @@
   try {
     await new Promise(resolve => setTimeout(resolve, 100));
     WOs = [
+      {id:'queue-gas', number:'3001', stage:'running', gas:2},
+      {id:'queue-liquid', number:'3002', stage:'running', liq:1},
+      {id:'queue-done', number:'3003', stage:'done', gc:1},
+    ].map(normalizeWorkOrder);
+    switchView('queue');
+    const queue = document.getElementById('wo-table');
+    const queueSearch = document.getElementById('search');
+    const queueShowDone = document.getElementById('show-done');
+    const hasColumn = key => !!queue.querySelector('th.col-' + key);
+    const checkQueueLayout = () => {
+      const headerCount = queue.tHead.rows[0].cells.length;
+      for (const row of queue.tBodies[0].rows) {
+        check([...row.cells].reduce((total, cell) => total + cell.colSpan, 0) === headerCount,
+          'Queue rows match visible headers');
+      }
+    };
+    check(hasColumn('C6GAS') && hasColumn('C6LIQ'), 'Queue shows populated test columns on entry');
+    check(!hasColumn('GC-BFVC10MZ') && !hasColumn('C10LIQ'), 'Queue hides empty test columns');
+    checkQueueLayout();
+    queueSearch.value = '3001';
+    queueSearch.dispatchEvent(new Event('input'));
+    check(hasColumn('C6GAS') && !hasColumn('C6LIQ'), 'Queue test columns follow search results');
+    check(queue.querySelector('td.col-C6GAS').textContent === '2', 'Queue shows the test count');
+    checkQueueLayout();
+    queueSearch.value = 'no matching work order';
+    queueSearch.dispatchEvent(new Event('input'));
+    check(!queue.querySelector('th.num') && hasColumn('dueDate') && hasColumn('assignedTo'),
+      'Empty search hides all test columns and keeps standard fields');
+    checkQueueLayout();
+    queueSearch.value = '';
+    queueSearch.dispatchEvent(new Event('input'));
+    check(hasColumn('C6GAS') && hasColumn('C6LIQ'), 'Clearing search restores populated test columns');
+    queueShowDone.click();
+    check(hasColumn('GC-BFVC10MZ'), 'Completed work can add a test column');
+    queueShowDone.click();
+    check(!hasColumn('GC-BFVC10MZ'), 'Hiding completed work removes its test column');
+    switchView('pending');
+    check(!!document.querySelector('#pending-wo-table th.col-C10LIQ'), 'Results Pending uses its standard test columns');
+    switchView('queue');
+
+    WOs = [
       {id:'due',number:'1001',client:'Calendar Client',dueDate:'2026-11-13',priority:'HIGH',stage:'running',samples:[{sampleId:'001'}],testRows:[{id:'due-test',sampleId:'001',testCode:'C6GAS'}]},
       {id:'conflict',number:'1002',client:'Other Client',dueDate:'2026-11-20',priority:'LOW',stage:'running',samples:[{sampleId:'001',dueDate:'11/21/26'}]},
       {id:'pending',number:'2001',dueDate:'2026-11-13',stage:'pending'},
@@ -200,7 +241,7 @@
     check(invalidRejected, 'Reject impossible imported date');
     check(!failures.length, failures.join('; '));
     switchView('calendar');
-    result.textContent = 'PASS: calendar views, filters, modal due date editing, navigation, bulk completion, and import date validation and conflict resolution.';
+    result.textContent = 'PASS: queue test column visibility, calendar views and filters, modal due date editing, navigation, bulk completion, and import date validation and conflict resolution.';
   } catch (error) {
     result.textContent = `FAIL: ${error.stack}`;
   }
