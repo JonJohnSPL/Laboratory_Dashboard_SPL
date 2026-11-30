@@ -1067,7 +1067,7 @@ document.getElementById('f-client-id').innerHTML = `<option value="">Not linked<
 document.getElementById('f-client-id').value = w.clientId || '';
 renderWorkOrderProjectOptions(w.clientId || '', w.projectId || '');
 updateWorkOrderLinkSummary(w.clientId || '', w.projectId || '');
-document.getElementById('f-due').textContent=fmtDate(w.dueDate) || 'Not set';
+document.getElementById('f-due').value=toInputDate(w.dueDate);
 document.getElementById('f-notes').value=w.notes||'';
 modalPdfAttachment = w.pdfAttachment || null;
 document.getElementById('f-pdf').value='';
@@ -1218,6 +1218,12 @@ function saveTestCatalogEntry(){ const keyInput = document.getElementById('tc-ke
 function saveWO(){ if(!editId) return false;
 const w=WOs.find(x=>x.id===editId);
 if(!w) return false;
+const dueInput = document.getElementById('f-due');
+if(!dueInput.reportValidity()) return false;
+if(dueInput.value !== toInputDate(w.dueDate)){
+  w.dueDate = dueInput.value || null;
+  for(const row of [...w.samples, ...w.testRows]) row.dueDate = dueInput.value;
+}
 const linkedProjectId = String(document.getElementById('f-project-id')?.value || '');
 const linkedProject = getSharedProjectRecord(linkedProjectId);
 const linkedClientId = String(document.getElementById('f-client-id')?.value || linkedProject?.clientId || '');

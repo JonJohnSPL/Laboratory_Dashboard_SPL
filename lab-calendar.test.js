@@ -10,7 +10,7 @@
   try {
     await new Promise(resolve => setTimeout(resolve, 100));
     WOs = [
-      {id:'due',number:'1001',client:'Calendar Client',dueDate:'2026-11-13',priority:'HIGH',stage:'running',samples:[{sampleId:'001'}]},
+      {id:'due',number:'1001',client:'Calendar Client',dueDate:'2026-11-13',priority:'HIGH',stage:'running',samples:[{sampleId:'001'}],testRows:[{id:'due-test',sampleId:'001',testCode:'C6GAS'}]},
       {id:'conflict',number:'1002',client:'Other Client',dueDate:'2026-11-20',priority:'LOW',stage:'running',samples:[{sampleId:'001',dueDate:'11/21/26'}]},
       {id:'pending',number:'2001',dueDate:'2026-11-13',stage:'pending'},
       {id:'done',number:'2002',dueDate:'2026-11-13',stage:'done'},
@@ -56,9 +56,28 @@
     check(labCalendarISO(labCalendarAnchor) === labCalendarISO(new Date()), 'Today navigation');
     labCalendarAnchor = new Date(2026,10,13);
     openModal('due');
+    const dueInput = document.getElementById('f-due');
+    check(dueInput.type === 'date' && dueInput.value === '2026-11-13', 'Work order date input opens with the saved date');
+    dueInput.value = '2026-11-14';
+    closeModal();
+    check(WOs.find(w => w.id === 'due').dueDate === '2026-11-13', 'Cancel leaves the due date unchanged');
+    openModal('due');
+    dueInput.value = '';
+    saveWO();
+    const editedWO = WOs.find(w => w.id === 'due');
+    check(editedWO.dueDate === null && cards('#lab-calendar-undated [data-wo-id="due"]').length === 1, 'Clear the deadline and move the order to the undated list');
+    openModal('due');
+    dueInput.value = '2026-11-14';
     document.getElementById('f-notes').value = 'Browser smoke check';
     saveWO();
-    check(WOs.find(w => w.id === 'due').notes === 'Browser smoke check', 'Original modal save');
+    check(editedWO.notes === 'Browser smoke check', 'Original modal save');
+    check([editedWO, ...editedWO.samples, ...editedWO.testRows].every(row => row.dueDate === '2026-11-14'), 'Save one due date across the work order, samples, and tests');
+    const movedCard = cards('#lab-calendar-board [data-wo-id="due"]')[0];
+    check(movedCard?.closest('.lab-calendar-day').querySelector('time').dateTime === '2026-11-14', 'Calendar moves the order to the edited date');
+    check(document.querySelector('#wo-tbody [data-id="due"] .col-dueDate').textContent.includes('Nov 14, 2026'), 'Queue shows the edited date');
+    openModal('conflict');
+    saveWO();
+    check(WOs.find(w => w.id === 'conflict').samples[0].dueDate === '11/21/26', 'Saving other fields preserves existing source dates');
     WOs.find(w => w.id === 'due').stage = 'pending';
     render();
     check(!cards('#lab-calendar-board [data-wo-id="due"]').length, 'Stage change refresh');
@@ -120,6 +139,7 @@
     await new Promise(resolve => setTimeout(resolve, 700));
     const savedWOs = JSON.parse(localStorage.getItem(STORAGE_KEY));
     check(savedWOs.filter(w => w.complete).length === 4, 'Bulk completion persists work orders');
+    check(savedWOs.find(w => w.id === 'due').dueDate === '2026-11-14', 'Edited due date persists');
     filter('complete-wo-stage', 'pending');
     checkbox('pending').click();
     window.confirm = () => true;
@@ -180,7 +200,7 @@
     check(invalidRejected, 'Reject impossible imported date');
     check(!failures.length, failures.join('; '));
     switchView('calendar');
-    result.textContent = 'PASS: calendar views, filters, original modal, navigation, bulk completion, and import date validation and conflict resolution.';
+    result.textContent = 'PASS: calendar views, filters, modal due date editing, navigation, bulk completion, and import date validation and conflict resolution.';
   } catch (error) {
     result.textContent = `FAIL: ${error.stack}`;
   }

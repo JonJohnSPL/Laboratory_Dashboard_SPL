@@ -79,7 +79,7 @@ function renderLabCalendar() {
   const conflicts = open.filter(wo => window.LabWipDates.datesForWorkOrder(wo).length > 1);
   const warning = document.getElementById('lab-calendar-warning');
   warning.hidden = conflicts.length === 0;
-  warning.textContent = conflicts.length ? `${conflicts.length} open WO(s) have conflicting source due dates: ${conflicts.map(wo => `${wo.number} (${window.LabWipDates.datesForWorkOrder(wo).join(', ')})`).join('; ')}. Calendar placement uses the recorded WO due date. Reimport and select the correct WO due date.` : '';
+  warning.textContent = conflicts.length ? `${conflicts.length} open WO(s) have conflicting source due dates: ${conflicts.map(wo => `${wo.number} (${window.LabWipDates.datesForWorkOrder(wo).join(', ')})`).join('; ')}. Calendar placement uses the recorded WO due date. Open the work order to edit its due date.` : '';
   board.className = `lab-calendar-board ${labCalendarView === 'month' ? 'is-month' : 'is-work-week'}`;
   const weekdays = labCalendarView === 'month' ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['Mon','Tue','Wed','Thu','Fri'];
   board.innerHTML = weekdays.map(day => `<div class="lab-calendar-weekday">${day}</div>`).join('') + dates.map(day => {

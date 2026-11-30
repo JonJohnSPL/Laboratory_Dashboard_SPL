@@ -136,6 +136,7 @@ thead th{background:var(--surface2);padding:9px 11px;font-size:10px;font-weight:
 @media (max-width: 700px){ .header-right{align-items:flex-start;} .nav-row,.page-nav-row{justify-content:flex-start;} .nav-submenu{left:0;right:auto;} }
 .form-value{min-height:24px;color:var(--text);font-family:var(--mono);font-size:14px;line-height:1.5;padding:2px 0 0;}
 .modal-summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;}
+#f-due{min-width:0;color-scheme:dark;}
 .form-notes{min-height:66px;resize:vertical;}
 .modal-action-row{display:flex;flex-wrap:wrap;gap:8px;}
 .modal-action-row .act-btn{padding:7px 10px;}
