@@ -31,6 +31,7 @@ let labInstruments = [];
 let labSites = [];
 let selectedLabSiteId = '';
 let WOs = [];
+const selectedWorkOrderIds = new Set();
 let editId = null;
 let sortState = {field:'priority',dir:'asc'};
 let modalDraftTestRows = [];
@@ -320,8 +321,10 @@ const dif=Math.round((d-((x=>{x.setHours(0,0,0,0);
 return x;})(new Date())))/86400000);
 if(dif<0)return{label:'OVERDUE',cls:'sb-danger',overdue:true,dl:`${Math.abs(dif)} day(s) past due`};
 if(dif===0)return{label:'DUE TODAY',cls:'sb-warn',overdue:false,dl:'Due today'}; return{label:`${dif}d remaining`,cls:'sb-ok',overdue:false,dl:''}; }
-function switchView(view){ appView = ['schedule','pending','calendar'].includes(view) ? view : 'queue';
-for(const name of ['queue','pending','schedule','calendar']){
+function switchView(view){ const nextView = ['schedule','pending','calendar','complete'].includes(view) ? view : 'queue';
+if(appView !== nextView) selectedWorkOrderIds.clear();
+appView = nextView;
+for(const name of ['queue','pending','schedule','calendar','complete']){
 document.getElementById(`${name}-screen`).classList.toggle('active', appView === name);
 document.getElementById(`view-${name}-btn`).classList.toggle('active', appView === name);
 }
@@ -491,6 +494,79 @@ if(appView === 'pending') return sorted.filter(w => (w.stage === WO_STAGE.PENDIN
 if(showDone) return sorted.filter(w => w.stage !== WO_STAGE.PENDING && !isFullySubcontractedWO(w));
 return sorted.filter(w => w.stage === WO_STAGE.RUNNING && !isFullySubcontractedWO(w));
 }
+function renderWorkOrderCompletion(){
+  const search = document.getElementById('complete-wo-search').value.trim().toLowerCase();
+  const from = document.getElementById('complete-wo-from').value;
+  const through = document.getElementById('complete-wo-through').value;
+  const stage = document.getElementById('complete-wo-stage').value;
+  const openOrders = WOs.filter(wo => wo.stage !== WO_STAGE.DONE).map(wo => ({
+    wo,
+    client: getWorkOrderClientLabel(wo),
+    dueDate: window.LabWipDates.iso(wo.dueDate),
+    subcontracted: isFullySubcontractedWO(wo)
+  }));
+
+  const clientFilter = document.getElementById('complete-wo-client');
+  const selectedClient = clientFilter.value;
+  const clients = [...new Set(openOrders.map(row => row.client))].sort((a,b) => a.localeCompare(b));
+  clientFilter.innerHTML = '<option value="">All clients</option>' + clients.map(client =>
+    `<option value="${esc(client)}">${esc(client)}</option>`
+  ).join('');
+  clientFilter.value = clients.includes(selectedClient) ? selectedClient : '';
+
+  const invalidRange = from && through && from > through;
+  const rows = invalidRange ? [] : openOrders.filter(({wo, client, dueDate, subcontracted}) =>
+    (!clientFilter.value || client === clientFilter.value) &&
+    (!stage || (subcontracted ? WO_STAGE.PENDING : wo.stage) === stage) &&
+    (!search || wo.number.toLowerCase().includes(search) || client.toLowerCase().includes(search)) &&
+    (!(from || through) || (dueDate && (!from || dueDate >= from) && (!through || dueDate <= through)))
+  );
+  rows.sort((a,b) => (a.dueDate || '9999-12-31').localeCompare(b.dueDate || '9999-12-31') || a.wo.number.localeCompare(b.wo.number, undefined, {numeric:true}));
+  const emptyMessage = invalidRange ? 'The end date must be on or after the start date.' : 'No open work orders match these filters.';
+  document.getElementById('complete-wo-tbody').innerHTML = rows.length ? rows.map(({wo, client, dueDate, subcontracted}) => `
+    <tr>
+      <td><input type="checkbox" class="work-order-select" value="${esc(wo.id)}" aria-label="Select work order ${esc(wo.number)}" onchange="toggleWorkOrderSelection(this)"></td>
+      <td class="wo-num">${esc(wo.number)}</td>
+      <td>${esc(client)}</td>
+      <td>${esc(fmtDate(dueDate) || 'Not set')}</td>
+      <td>${subcontracted ? 'Subcontracted' : wo.stage === WO_STAGE.PENDING ? 'Results Pending' : 'Running'}</td>
+    </tr>`).join('') : `<tr><td colspan="5"><div class="empty-state">${emptyMessage}</div></td></tr>`;
+  syncWorkOrderSelection();
+}
+function syncWorkOrderSelection(selectVisible){
+  const boxes = [...document.querySelectorAll('#complete-wo-tbody .work-order-select')];
+  const visibleIds = new Set(boxes.map(box => box.value));
+  for(const id of selectedWorkOrderIds){
+    if(!visibleIds.has(id) || selectVisible === false) selectedWorkOrderIds.delete(id);
+  }
+  for(const box of boxes){
+    if(selectVisible === true) selectedWorkOrderIds.add(box.value);
+    box.checked = selectedWorkOrderIds.has(box.value);
+  }
+  const count = selectedWorkOrderIds.size;
+  const selectAll = document.getElementById('complete-wo-all');
+  selectAll.disabled = boxes.length === 0;
+  selectAll.checked = count > 0 && count === boxes.length;
+  selectAll.indeterminate = count > 0 && count < boxes.length;
+  document.getElementById('complete-wo-count').textContent = `${count} of ${boxes.length} selected`;
+  document.getElementById('complete-wo-submit').disabled = count === 0;
+}
+function toggleWorkOrderSelection(box){
+  if(box.checked) selectedWorkOrderIds.add(box.value);
+  else selectedWorkOrderIds.delete(box.value);
+  syncWorkOrderSelection();
+}
+function completeSelectedWorkOrders(){
+  const selected = WOs.filter(w => selectedWorkOrderIds.has(w.id) && w.stage !== WO_STAGE.DONE);
+  if(!selected.length) return;
+  const label = selected.length === 1 ? 'work order' : 'work orders';
+  if(!confirm(`Mark ${selected.length} selected ${label} complete?`)) return;
+  selected.forEach(w => setWorkOrderStage(w, WO_STAGE.DONE));
+  selectedWorkOrderIds.clear();
+  normalizeScheduleState();
+  render();
+  scheduleSave();
+}
 function syncWorkOrderModalActions(id){ const w = id ? WOs.find(x => x.id === id) : null;
 const doneBtn = document.getElementById('modal-done-btn');
 const moveBtn = document.getElementById('modal-move-btn');
@@ -500,10 +576,13 @@ if(!w || w.stage === WO_STAGE.DONE){ moveBtn.style.display = 'none'; return; }
 moveBtn.style.display = 'inline-flex';
 moveBtn.textContent = w.stage === WO_STAGE.PENDING ? 'Move to Running Queue' : 'Move to Results Pending';
 }
+function setWorkOrderStage(w, stage){
+  w.stage = stage;
+  w.complete = stage === WO_STAGE.DONE;
+}
 function moveWorkOrderStage(id, nextStage){ const w = WOs.find(x => x.id === id);
 if(!w) return;
-w.stage = nextStage;
-w.complete = nextStage === WO_STAGE.DONE;
+setWorkOrderStage(w, nextStage);
 normalizeScheduleState();
 render();
 scheduleSave();
@@ -879,7 +958,7 @@ const planRows = report.plan.length ? report.plan.map(p => ` <tr> <td>${esc(p.na
 const taskRows = report.taskBuckets.length ? report.taskBuckets.map(bucket => bucket.tasks.length ? bucket.tasks.map((task, index) => ` <tr> <td>${index === 0 ? esc(bucket.name) : ''}</td> <td>${esc(task.name)}</td> <td>${task.minutes ? fmtMOrZero(task.minutes) : 'Not set'}</td> </tr> `).join('') : ` <tr><td>${esc(bucket.name)}</td><td>No additional tasks</td><td>Not set</td></tr> `).join('') : '<tr><td colspan="3">No additional tasks assigned.</td></tr>';
 const reportTitle = report.isMaster ? 'Daily Run Order - Master Report' : `Daily Run Order - ${report.employeeName}`;
 const html = `<!doctype html> <html> <head> <meta charset="utf-8"> <title>${esc(reportTitle)} ${esc(scheduleState.date || todayISO())}</title> <style> body{font-family:Arial,sans-serif;padding:20px;color:#111;} h1{margin:0 0 4px 0;font-size:24px;} .meta{color:#444;margin-bottom:16px;} table{width:100%;border-collapse:collapse;margin-top:8px;margin-bottom:20px;} th,td{border:1px solid #bbb;padding:6px 8px;font-size:12px;vertical-align:top;text-align:left;} th{background:#f2f2f2;} h2{margin:18px 0 6px 0;font-size:16px;} h3{margin:10px 0 6px 0;font-size:14px;} </style> </head> <body> <h1>${esc(reportTitle)}</h1> <div class="meta">Schedule Date: ${esc(scheduleState.date || todayISO())}</div> <table> <thead> <tr><th>Run</th><th>WO</th><th>Client</th><th>Priority</th><th>Due Date</th><th>Minutes</th><th>Assigned Employees</th><th>Test Assignments</th><th>Notes</th></tr> </thead> <tbody>${runRows}</tbody> </table> <h2>Lane Split</h2> <h3>1. Gas Lane</h3> <table> <thead> <tr><th>Run</th><th>WO</th><th>Client</th><th>Minutes</th><th>Assigned Employees</th><th>Gas Assignments</th></tr> </thead> <tbody>${laneRows(report.gasRows)}</tbody> </table> <h3>2. Liquid Lane</h3> <table> <thead> <tr><th>Lane</th><th>WO</th><th>Client</th><th>Sample</th><th>Hydrocarbon</th><th>Assignees</th></tr> </thead> <tbody>${liquidSampleRows}</tbody> </table> <h2>Employee Workload</h2> <table> <thead> <tr><th>Employee</th><th>Total Time</th><th>Assigned Run Steps</th></tr> </thead> <tbody>${planRows}</tbody> </table> <h2>Additional Tasks</h2> <table> <thead> <tr><th>Employee</th><th>Task</th><th>Time</th></tr> </thead> <tbody>${taskRows}</tbody> </table> </body> </html>`; win.document.open(); win.document.write(html); win.document.close(); win.focus(); win.print();}
-function render(){ renderLabCalendar(); const visibleCols = getVisibleColumnCount();
+function render(){ renderLabCalendar(); if(appView === 'complete') renderWorkOrderCompletion(); const visibleCols = getVisibleColumnCount();
 const grpBy=document.getElementById('grp-by').value;
 const search=document.getElementById('search').value.toLowerCase().trim(); document.querySelectorAll('thead th').forEach(th=>{ th.classList.remove('sorted-asc','sorted-desc'); });
  let sorted=getFilteredWorkOrders();
@@ -947,7 +1026,7 @@ const pendingCount = document.getElementById('p-wo');
 if(pendingCount){ document.getElementById('p-wo').textContent=pending.length; document.getElementById('p-tests').textContent=pending.reduce((s,w)=>s+getWOTestTotal(w),0); document.getElementById('p-overdue').textContent=countOverdue(pending); document.getElementById('p-time').textContent=fmtMOrZero(pending.reduce((s,w)=>s+calcM(w),0)); document.getElementById('p-pri').textContent=countHigh(pending); }
 }
 function toggleDone(id){ const w=WOs.find(x=>x.id===id);
-if(w){ w.stage = w.stage === WO_STAGE.DONE ? WO_STAGE.RUNNING : WO_STAGE.DONE; w.complete = w.stage === WO_STAGE.DONE; normalizeScheduleState(); render(); } }
+if(w){ setWorkOrderStage(w, w.stage === WO_STAGE.DONE ? WO_STAGE.RUNNING : WO_STAGE.DONE); normalizeScheduleState(); render(); } }
 function renderWorkOrderProjectOptions(clientId = '', selectedProjectId = ''){
 const select = document.getElementById('f-project-id');
 if(!select) return;

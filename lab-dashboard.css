@@ -38,6 +38,15 @@ thead th{background:var(--surface2);padding:9px 11px;font-size:10px;font-weight:
 .screen.active .table-container::-webkit-scrollbar{height:0;width:0;}
 .screen.active .table-container{scrollbar-width:none;-ms-overflow-style:none;}
 #queue-screen .table-header{padding:10px 14px;}
+.work-order-completion-filters label{display:flex;align-items:center;gap:6px;font:11px var(--mono);white-space:nowrap;}
+.work-order-completion-filters input{background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:5px 9px;font:12px var(--mono);color-scheme:dark;}
+.work-order-completion-header,.work-order-completion-actions{display:flex;align-items:center;flex-wrap:wrap;gap:10px;}
+.work-order-completion-actions{margin-left:auto;font:11px var(--mono);}
+.work-order-completion-actions .act-btn:enabled{color:var(--ok);border-color:var(--ok);}
+.work-order-completion-actions .act-btn:disabled{cursor:default;opacity:.55;}
+.work-order-completion-table th:first-child{width:1%;}
+.work-order-completion-table td:first-child{text-align:center;}
+.work-order-select{accent-color:var(--accent);cursor:pointer;}
 #queue-screen thead th{padding:8px 9px;}
 #queue-screen tbody td{padding:9px 9px;font-size:12px;}
 #queue-screen .wo-num{font-size:14px;}

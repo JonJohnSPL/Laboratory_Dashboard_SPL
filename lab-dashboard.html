@@ -48,6 +48,7 @@
 <button id="view-calendar-btn" class="view-btn" onclick="switchView('calendar')">Calendar</button>
 <button id="view-pending-btn" class="view-btn" onclick="switchView('pending')">Results Pending</button>
 <button id="view-schedule-btn" class="view-btn" onclick="switchView('schedule')">Daily Scheduling</button>
+<button id="view-complete-btn" class="view-btn" type="button" onclick="switchView('complete')">Mark Complete</button>
 <label class="tb-label" style="margin-left:auto;display:flex;align-items:center;gap:8px;">SPL Lab <select id="lab-site-select" onchange="selectLabSite(this.value)"></select></label>
 </div>
 <div id="calendar-screen" class="screen">
@@ -206,6 +207,32 @@
 </td>
 </tr>
 </tbody>
+</table>
+</div>
+</div>
+<div id="complete-screen" class="screen">
+<form id="work-order-completion-filters" class="toolbar work-order-completion-filters" oninput="renderWorkOrderCompletion()" onsubmit="event.preventDefault()">
+<label>Search <input type="search" id="complete-wo-search" placeholder="Work order or client"></label>
+<label>Due from <input type="date" id="complete-wo-from"></label>
+<label>Due through <input type="date" id="complete-wo-through"></label>
+<label>Client <select id="complete-wo-client"><option value="">All clients</option></select></label>
+<label>Status <select id="complete-wo-stage"><option value="">All open statuses</option><option value="running">Running</option><option value="pending">Results Pending</option></select></label>
+<button class="act-btn" type="button" onclick="this.form.reset(); renderWorkOrderCompletion()">Clear filters</button>
+</form>
+<div class="table-container">
+<div class="table-header work-order-completion-header">
+<h2>Open Work Orders</h2>
+<div class="work-order-completion-actions">
+<span id="complete-wo-count" role="status">0 selected</span>
+<button id="complete-wo-submit" class="act-btn done-btn" type="button" onclick="completeSelectedWorkOrders()" disabled>Mark Complete</button>
+</div>
+</div>
+<table class="work-order-completion-table">
+<thead><tr>
+<th scope="col"><label class="show-done"><input type="checkbox" id="complete-wo-all" onchange="syncWorkOrderSelection(this.checked)" disabled> Select all</label></th>
+<th scope="col">Work Order</th><th scope="col">Client</th><th scope="col">Due Date</th><th scope="col">Status</th>
+</tr></thead>
+<tbody id="complete-wo-tbody"></tbody>
 </table>
 </div>
 </div>
