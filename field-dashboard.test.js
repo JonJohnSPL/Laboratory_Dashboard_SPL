@@ -409,6 +409,26 @@ test('Schedule and Job Board filters do not mutate one another', () => {
   assert.equal(renders, 2);
 });
 
+test('Job Board multi-select filters match any selection within each category', () => {
+  const source = fs.readFileSync('field-dashboard.js', 'utf8');
+  const context = {
+    state:{ data:{ jobTypes:[] } },
+    resolveJobTypeValue:(_types, value) => value,
+    getTechnicianAssignmentsForJob:(id) => id === 'job-1' ? [{ resourceId:'tech-2' }] : [],
+    jobNeedsSalesforceTicket:() => false
+  };
+  vm.createContext(context);
+  vm.runInContext(readFunction(source, 'jobMatchesJobFilters'), context);
+  const row = { job:{ id:'job-1', clientId:'client-2', jobType:'type-2' } };
+  const filters = { client:['client-1', 'client-2'], jobType:['type-1', 'type-2'], technician:['tech-1', 'tech-2'] };
+  assert.equal(context.jobMatchesJobFilters(row, filters), true);
+  assert.equal(context.jobMatchesJobFilters(row, { ...filters, client:['client-1'] }), false);
+  assert.equal(context.jobMatchesJobFilters(row, { ...filters, jobType:['type-1'] }), false);
+  assert.equal(context.jobMatchesJobFilters(row, { ...filters, technician:['tech-1'] }), false);
+  assert.equal(context.jobMatchesJobFilters(row, { client:[], jobType:[], technician:[] }), true);
+  assert.equal(context.jobMatchesJobFilters(row, { client:'all', jobType:'type-2', technician:'tech-2' }), true);
+});
+
 test('both filter toolbars provide a Clear Filter action', () => {
   const source = fs.readFileSync('field-dashboard.js', 'utf8');
   assert.match(readFunction(source, 'renderDispatch'), /clearDispatchFilters\(\)/);

@@ -196,7 +196,7 @@ const ENTITY_CONFIG = {
 };
 
 const INITIAL_DISPATCH_DATE_RANGE = getDispatchDateRangeForPreset('this_month');
-let state = { activeView:IS_CLIENTS_STANDALONE ? 'directory' : 'schedule', scheduleAnchorDate:getStartOfWeekISO(new Date()), scheduleView:'week', scheduleAddPromptDate:'', scheduleActionJobId:'', scheduleQuickTechJobId:'', scheduleQuickTechTechnicianId:'', scheduleQuickTicketJobId:'', scheduleQuickTicketNumber:'', scheduleQuickTicketUrl:'', scheduleActionSavingJobId:'', filters:{ dispatchSearch:'', dispatchClient:'all', dispatchJobType:'all', dispatchDatePreset:'this_month', dispatchDateFrom:INITIAL_DISPATCH_DATE_RANGE.from, dispatchDateTo:INITIAL_DISPATCH_DATE_RANGE.to, dispatchStatus:'all', dispatchTechnician:'all', dispatchNeedsTicket:false, dispatchSortKey:'schedule', dispatchSortDirection:'asc', scheduleSearch:'', scheduleClient:'all', scheduleJobType:'all', scheduleTechnician:'all', scheduleNeedsTicket:false, inventorySearch:'', inventoryStatus:'active', partPickerSearch:'', partCatalogType:'category', directoryClient:'all', directorySection:'overview', directoryClientSearch:'', directoryContactSearch:'', directoryContactScope:'all', directoryContactProject:'all', directoryContactSite:'all', directoryContactSortKey:'name', directoryContactSortDirection:'asc' }, data:createEmptyData(), labTestDefinitions:[], sampleLinkModal:createClosedSampleLinkModalState(), partAdjustModal:createClosedPartAdjustModalState(), salesforceConfigModal:createClosedSalesforceConfigModalState(), salesforceTicketModal:createClosedSalesforceTicketModalState(), scheduleCalendarPrintModal:createClosedScheduleCalendarPrintModalState(), salesforceAccountSearchResults:[], salesforceAccountSearchBusy:false, partPickerOpen:false, sampleTableModalOpen:false, expandedSampleGroups:{}, saveInFlight:false, autoRefreshInFlight:false, geotabSyncInFlight:false, donesafeSyncInFlight:false, salesforceSyncInFlight:false };
+let state = { activeView:IS_CLIENTS_STANDALONE ? 'directory' : 'schedule', scheduleAnchorDate:getStartOfWeekISO(new Date()), scheduleView:'week', scheduleAddPromptDate:'', scheduleActionJobId:'', scheduleQuickTechJobId:'', scheduleQuickTechTechnicianId:'', scheduleQuickTicketJobId:'', scheduleQuickTicketNumber:'', scheduleQuickTicketUrl:'', scheduleActionSavingJobId:'', filters:{ dispatchSearch:'', dispatchClient:[], dispatchJobType:[], dispatchDatePreset:'this_month', dispatchDateFrom:INITIAL_DISPATCH_DATE_RANGE.from, dispatchDateTo:INITIAL_DISPATCH_DATE_RANGE.to, dispatchStatus:'all', dispatchTechnician:[], dispatchNeedsTicket:false, dispatchSortKey:'schedule', dispatchSortDirection:'asc', scheduleSearch:'', scheduleClient:'all', scheduleJobType:'all', scheduleTechnician:'all', scheduleNeedsTicket:false, inventorySearch:'', inventoryStatus:'active', partPickerSearch:'', partCatalogType:'category', directoryClient:'all', directorySection:'overview', directoryClientSearch:'', directoryContactSearch:'', directoryContactScope:'all', directoryContactProject:'all', directoryContactSite:'all', directoryContactSortKey:'name', directoryContactSortDirection:'asc' }, data:createEmptyData(), labTestDefinitions:[], sampleLinkModal:createClosedSampleLinkModalState(), partAdjustModal:createClosedPartAdjustModalState(), salesforceConfigModal:createClosedSalesforceConfigModalState(), salesforceTicketModal:createClosedSalesforceTicketModalState(), scheduleCalendarPrintModal:createClosedScheduleCalendarPrintModalState(), salesforceAccountSearchResults:[], salesforceAccountSearchBusy:false, partPickerOpen:false, sampleTableModalOpen:false, expandedSampleGroups:{}, saveInFlight:false, autoRefreshInFlight:false, geotabSyncInFlight:false, donesafeSyncInFlight:false, salesforceSyncInFlight:false };
 let modalState = createClosedModalState();
 let lastLoadedSnapshot = '';
 let hideSaveStatusTimer = null;
@@ -3073,6 +3073,25 @@ function setDispatchFilter(key, value){
   state.filters[key] = value;
   render();
 }
+function toggleDispatchFilterValue(key, value, checked){
+  const selected = state.filters[key];
+  const menu = document.querySelector(`[data-dispatch-filter="${key}"] .dispatch-multi-menu`);
+  const scrollTop = menu ? menu.scrollTop : 0;
+  state.filters[key] = checked ? [...new Set([...selected, value])] : selected.filter((item) => item !== value);
+  render();
+  const updatedMenu = document.querySelector(`[data-dispatch-filter="${key}"] .dispatch-multi-menu`);
+  if(updatedMenu){
+    updatedMenu.scrollTop = scrollTop;
+    const input = [...updatedMenu.querySelectorAll('input')].find((item) => item.value === value);
+    if(input) input.focus({ preventScroll:true });
+  }
+}
+function renderDispatchMultiSelect(key, allLabel, options, isOpen){
+  const selected = state.filters[key];
+  const selectedLabels = options.filter((option) => selected.includes(String(option.value))).map((option) => option.label);
+  const summary = selected.length === 0 ? allLabel : selectedLabels.length === 1 ? selectedLabels[0] : `${selected.length} selected`;
+  return `<details class="dispatch-multi-select" data-dispatch-filter="${key}" ${isOpen ? 'open' : ''}><summary aria-label="${esc(allLabel)}: ${esc(summary)}">${esc(summary)}</summary><div class="dispatch-multi-menu">${options.length ? options.map((option) => `<label class="dispatch-multi-option"><input type="checkbox" value="${esc(option.value)}" ${selected.includes(String(option.value)) ? 'checked' : ''} onchange="toggleDispatchFilterValue('${key}', this.value, this.checked)"><span>${esc(option.label)}</span></label>`).join('') : '<span class="dispatch-multi-empty">No options available</span>'}</div></details>`;
+}
 function setScheduleFilter(key, value){
   state.filters[key] = value;
   render();
@@ -3114,13 +3133,13 @@ function setDispatchDateRangeValue(key, value){
 function clearDispatchFilters(){
   const range = getDispatchDateRangeForPreset('this_month');
   state.filters.dispatchSearch = '';
-  state.filters.dispatchClient = 'all';
-  state.filters.dispatchJobType = 'all';
+  state.filters.dispatchClient = [];
+  state.filters.dispatchJobType = [];
   state.filters.dispatchDatePreset = 'this_month';
   state.filters.dispatchDateFrom = range.from;
   state.filters.dispatchDateTo = range.to;
   state.filters.dispatchStatus = 'all';
-  state.filters.dispatchTechnician = 'all';
+  state.filters.dispatchTechnician = [];
   state.filters.dispatchNeedsTicket = false;
   render();
 }
@@ -3846,10 +3865,13 @@ function jobOverlapsDispatchDateRange(job, fromValue, toValue){
 function jobMatchesJobFilters(row, filters, includeDate = false){
   const search = String(filters.search || '').trim().toLowerCase();
   const job = row.job;
-  if(filters.client !== 'all' && job.clientId !== filters.client) return false;
-  if(filters.jobType !== 'all' && resolveJobTypeValue(state.data.jobTypes, job.jobType) !== filters.jobType) return false;
+  const clients = Array.isArray(filters.client) ? filters.client : filters.client === 'all' ? [] : [filters.client];
+  const jobTypes = Array.isArray(filters.jobType) ? filters.jobType : filters.jobType === 'all' ? [] : [filters.jobType];
+  const technicians = Array.isArray(filters.technician) ? filters.technician : filters.technician === 'all' ? [] : [filters.technician];
+  if(clients.length && !clients.includes(job.clientId)) return false;
+  if(jobTypes.length && !jobTypes.includes(resolveJobTypeValue(state.data.jobTypes, job.jobType))) return false;
   if(includeDate && !jobOverlapsDispatchDateRange(job, filters.dateFrom, filters.dateTo)) return false;
-  if(filters.technician !== 'all' && !getTechnicianAssignmentsForJob(job.id).some((assignment) => assignment.resourceId === filters.technician)) return false;
+  if(technicians.length && !getTechnicianAssignmentsForJob(job.id).some((assignment) => technicians.includes(assignment.resourceId))) return false;
   if(filters.needsTicket && !jobNeedsSalesforceTicket(job)) return false;
   if(!search) return true;
   const haystack = [getJobDisplayTitle(job), getJobTypeDisplayName(job.jobType), job.scopeSummary, job.clientContactForJob, getClientLabel(job.clientId), getProjectLabel(job.projectId), getJobSiteSummary(job), getJobSites(job).map((site) => site.siteName).join(' '), row.techLabels.join(' ')].join(' ').toLowerCase();
@@ -3936,13 +3958,14 @@ function renderDispatchTable(rows, sortable = true){
 }
 
 function renderDispatch(derived){
+  const openFilters = new Set([...document.querySelectorAll('#dispatch-toolbar .dispatch-multi-select[open]')].map((element) => element.dataset.dispatchFilter));
   const filteredRows = getFilteredDispatchRows(derived);
   const clients = [...state.data.clients].sort(getEntitySorter('clients'));
   const technicians = [...state.data.employees].sort((left, right) => compareStrings(getEmployeeListName(left), getEmployeeListName(right)));
   const dateRangeControls = state.filters.dispatchDatePreset === 'date_range'
     ? `<span class="label">From</span><input type="date" value="${esc(state.filters.dispatchDateFrom)}" onchange="setDispatchDateRangeValue('dispatchDateFrom', this.value)"><span class="label">To</span><input type="date" value="${esc(state.filters.dispatchDateTo)}" onchange="setDispatchDateRangeValue('dispatchDateTo', this.value)">`
     : '';
-  document.getElementById('dispatch-toolbar').innerHTML = `<span class="label">Search</span><input type="text" value="${esc(state.filters.dispatchSearch)}" placeholder="Client, job type, site, technician, or scope..." oninput="setDispatchFilter('dispatchSearch', this.value)"><span class="label">Client</span><select onchange="setDispatchFilter('dispatchClient', this.value)"><option value="all">All Clients</option>${clients.map((client) => `<option value="${esc(client.id)}" ${state.filters.dispatchClient === client.id ? 'selected' : ''}>${esc(getClientLabel(client.id))}</option>`).join('')}</select><span class="label">Job Type</span><select onchange="setDispatchFilter('dispatchJobType', this.value)"><option value="all">All Job Types</option>${getActiveJobTypes().map((jobType) => `<option value="${esc(jobType.jobTypeKey)}" ${state.filters.dispatchJobType === jobType.jobTypeKey ? 'selected' : ''}>${esc(jobType.jobTypeName)}</option>`).join('')}</select><span class="label">Date</span><select onchange="setDispatchDatePreset(this.value)"><option value="this_week" ${state.filters.dispatchDatePreset === 'this_week' ? 'selected' : ''}>This Week</option><option value="last_week" ${state.filters.dispatchDatePreset === 'last_week' ? 'selected' : ''}>Last Week</option><option value="next_week" ${state.filters.dispatchDatePreset === 'next_week' ? 'selected' : ''}>Next Week</option><option value="this_month" ${state.filters.dispatchDatePreset === 'this_month' ? 'selected' : ''}>This Month</option><option value="last_month" ${state.filters.dispatchDatePreset === 'last_month' ? 'selected' : ''}>Last Month</option><option value="next_month" ${state.filters.dispatchDatePreset === 'next_month' ? 'selected' : ''}>Next Month</option><option value="date_range" ${state.filters.dispatchDatePreset === 'date_range' ? 'selected' : ''}>Date Range</option></select>${dateRangeControls}<span class="label">Job Status</span><select onchange="setDispatchFilter('dispatchStatus', this.value)"><option value="open" ${state.filters.dispatchStatus === 'open' ? 'selected' : ''}>Open Jobs</option><option value="closed" ${state.filters.dispatchStatus === 'closed' ? 'selected' : ''}>Closed Jobs</option><option value="all" ${state.filters.dispatchStatus === 'all' ? 'selected' : ''}>All Jobs</option></select><span class="label">Technician</span><select onchange="setDispatchFilter('dispatchTechnician', this.value)"><option value="all">All Technicians</option>${technicians.map((technician) => `<option value="${esc(technician.id)}" ${state.filters.dispatchTechnician === technician.id ? 'selected' : ''}>${esc(getEmployeeListName(technician))}</option>`).join('')}</select><label class="toolbar-checkbox"><input type="checkbox" ${state.filters.dispatchNeedsTicket ? 'checked' : ''} onchange="setDispatchFilter('dispatchNeedsTicket', this.checked)"> Needs Ticket</label><button class="sec-btn" type="button" onclick="clearDispatchFilters()">Clear Filter</button><div class="toolbar-spacer"></div><button class="act-btn" type="button" onclick="switchView('setup')">Manage Job Types</button><button class="add-btn" type="button" onclick="openEntityModal('jobs')">+ Add Job</button>`;
+  document.getElementById('dispatch-toolbar').innerHTML = `<span class="label">Search</span><input type="text" value="${esc(state.filters.dispatchSearch)}" placeholder="Client, job type, site, technician, or scope..." oninput="setDispatchFilter('dispatchSearch', this.value)"><span class="label">Client</span>${renderDispatchMultiSelect('dispatchClient', 'All Clients', clients.map((client) => ({ value:client.id, label:getClientLabel(client.id) })), openFilters.has('dispatchClient'))}<span class="label">Job Type</span>${renderDispatchMultiSelect('dispatchJobType', 'All Job Types', getActiveJobTypes().map((jobType) => ({ value:jobType.jobTypeKey, label:jobType.jobTypeName })), openFilters.has('dispatchJobType'))}<span class="label">Date</span><select onchange="setDispatchDatePreset(this.value)"><option value="this_week" ${state.filters.dispatchDatePreset === 'this_week' ? 'selected' : ''}>This Week</option><option value="last_week" ${state.filters.dispatchDatePreset === 'last_week' ? 'selected' : ''}>Last Week</option><option value="next_week" ${state.filters.dispatchDatePreset === 'next_week' ? 'selected' : ''}>Next Week</option><option value="this_month" ${state.filters.dispatchDatePreset === 'this_month' ? 'selected' : ''}>This Month</option><option value="last_month" ${state.filters.dispatchDatePreset === 'last_month' ? 'selected' : ''}>Last Month</option><option value="next_month" ${state.filters.dispatchDatePreset === 'next_month' ? 'selected' : ''}>Next Month</option><option value="date_range" ${state.filters.dispatchDatePreset === 'date_range' ? 'selected' : ''}>Date Range</option></select>${dateRangeControls}<span class="label">Job Status</span><select onchange="setDispatchFilter('dispatchStatus', this.value)"><option value="open" ${state.filters.dispatchStatus === 'open' ? 'selected' : ''}>Open Jobs</option><option value="closed" ${state.filters.dispatchStatus === 'closed' ? 'selected' : ''}>Closed Jobs</option><option value="all" ${state.filters.dispatchStatus === 'all' ? 'selected' : ''}>All Jobs</option></select><span class="label">Technician</span>${renderDispatchMultiSelect('dispatchTechnician', 'All Technicians', technicians.map((technician) => ({ value:technician.id, label:getEmployeeListName(technician) })), openFilters.has('dispatchTechnician'))}<label class="toolbar-checkbox"><input type="checkbox" ${state.filters.dispatchNeedsTicket ? 'checked' : ''} onchange="setDispatchFilter('dispatchNeedsTicket', this.checked)"> Needs Ticket</label><button class="sec-btn" type="button" onclick="clearDispatchFilters()">Clear Filter</button><div class="toolbar-spacer"></div><button class="act-btn" type="button" onclick="switchView('setup')">Manage Job Types</button><button class="add-btn" type="button" onclick="openEntityModal('jobs')">+ Add Job</button>`;
   document.getElementById('dispatch-summary').textContent = `${filteredRows.length} visible / ${state.data.jobs.length} total`;
   document.getElementById('dispatch-table').innerHTML = renderDispatchTable(filteredRows);
 }
