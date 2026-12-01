@@ -195,8 +195,8 @@ const ENTITY_CONFIG = {
   maintenanceRecords:{ table:'field_maintenance_records', label:'Maintenance Record', idPrefix:'maint', defaults:{ assetType:'Equipment', assetId:'', maintenanceType:'Preventive', openDate:'', dueDate:'', completedDate:'', status:'Open', issueDescription:'', resolution:'', vendorInternal:'Internal', cost:null, assignedPerson:'', notes:'' }, fieldMap:{ assetType:'asset_type', assetId:'asset_id', maintenanceType:'maintenance_type', openDate:'open_date', dueDate:'due_date', completedDate:'completed_date', status:'status', issueDescription:'issue_description', resolution:'resolution', vendorInternal:'vendor_internal', cost:'cost', assignedPerson:'assigned_person', notes:'notes' }, idFields:['assetId'], numberFields:['cost'], dateFields:['openDate', 'dueDate', 'completedDate'] }
 };
 
-const INITIAL_DISPATCH_WEEK_START = getStartOfWeekISO(new Date());
-let state = { activeView:IS_CLIENTS_STANDALONE ? 'directory' : 'schedule', scheduleAnchorDate:getStartOfWeekISO(new Date()), scheduleView:'week', scheduleAddPromptDate:'', scheduleActionJobId:'', scheduleQuickTechJobId:'', scheduleQuickTechTechnicianId:'', scheduleQuickTicketJobId:'', scheduleQuickTicketNumber:'', scheduleQuickTicketUrl:'', scheduleActionSavingJobId:'', filters:{ dispatchSearch:'', dispatchClient:'all', dispatchJobType:'all', dispatchDatePreset:'this_week', dispatchDateFrom:INITIAL_DISPATCH_WEEK_START, dispatchDateTo:addDaysISO(INITIAL_DISPATCH_WEEK_START, 6), dispatchStatus:'open', dispatchTechnician:'all', dispatchNeedsTicket:false, dispatchSortKey:'schedule', dispatchSortDirection:'asc', scheduleSearch:'', scheduleClient:'all', scheduleJobType:'all', scheduleTechnician:'all', scheduleNeedsTicket:false, inventorySearch:'', inventoryStatus:'active', partPickerSearch:'', partCatalogType:'category', directoryClient:'all', directorySection:'overview', directoryClientSearch:'', directoryContactSearch:'', directoryContactScope:'all', directoryContactProject:'all', directoryContactSite:'all', directoryContactSortKey:'name', directoryContactSortDirection:'asc' }, data:createEmptyData(), labTestDefinitions:[], sampleLinkModal:createClosedSampleLinkModalState(), partAdjustModal:createClosedPartAdjustModalState(), salesforceConfigModal:createClosedSalesforceConfigModalState(), salesforceTicketModal:createClosedSalesforceTicketModalState(), scheduleCalendarPrintModal:createClosedScheduleCalendarPrintModalState(), salesforceAccountSearchResults:[], salesforceAccountSearchBusy:false, partPickerOpen:false, sampleTableModalOpen:false, expandedSampleGroups:{}, saveInFlight:false, autoRefreshInFlight:false, geotabSyncInFlight:false, donesafeSyncInFlight:false, salesforceSyncInFlight:false };
+const INITIAL_DISPATCH_DATE_RANGE = getDispatchDateRangeForPreset('this_month');
+let state = { activeView:IS_CLIENTS_STANDALONE ? 'directory' : 'schedule', scheduleAnchorDate:getStartOfWeekISO(new Date()), scheduleView:'week', scheduleAddPromptDate:'', scheduleActionJobId:'', scheduleQuickTechJobId:'', scheduleQuickTechTechnicianId:'', scheduleQuickTicketJobId:'', scheduleQuickTicketNumber:'', scheduleQuickTicketUrl:'', scheduleActionSavingJobId:'', filters:{ dispatchSearch:'', dispatchClient:'all', dispatchJobType:'all', dispatchDatePreset:'this_month', dispatchDateFrom:INITIAL_DISPATCH_DATE_RANGE.from, dispatchDateTo:INITIAL_DISPATCH_DATE_RANGE.to, dispatchStatus:'all', dispatchTechnician:'all', dispatchNeedsTicket:false, dispatchSortKey:'schedule', dispatchSortDirection:'asc', scheduleSearch:'', scheduleClient:'all', scheduleJobType:'all', scheduleTechnician:'all', scheduleNeedsTicket:false, inventorySearch:'', inventoryStatus:'active', partPickerSearch:'', partCatalogType:'category', directoryClient:'all', directorySection:'overview', directoryClientSearch:'', directoryContactSearch:'', directoryContactScope:'all', directoryContactProject:'all', directoryContactSite:'all', directoryContactSortKey:'name', directoryContactSortDirection:'asc' }, data:createEmptyData(), labTestDefinitions:[], sampleLinkModal:createClosedSampleLinkModalState(), partAdjustModal:createClosedPartAdjustModalState(), salesforceConfigModal:createClosedSalesforceConfigModalState(), salesforceTicketModal:createClosedSalesforceTicketModalState(), scheduleCalendarPrintModal:createClosedScheduleCalendarPrintModalState(), salesforceAccountSearchResults:[], salesforceAccountSearchBusy:false, partPickerOpen:false, sampleTableModalOpen:false, expandedSampleGroups:{}, saveInFlight:false, autoRefreshInFlight:false, geotabSyncInFlight:false, donesafeSyncInFlight:false, salesforceSyncInFlight:false };
 let modalState = createClosedModalState();
 let lastLoadedSnapshot = '';
 let hideSaveStatusTimer = null;
@@ -3112,14 +3112,14 @@ function setDispatchDateRangeValue(key, value){
   render();
 }
 function clearDispatchFilters(){
-  const range = getDispatchDateRangeForPreset('this_week');
+  const range = getDispatchDateRangeForPreset('this_month');
   state.filters.dispatchSearch = '';
   state.filters.dispatchClient = 'all';
   state.filters.dispatchJobType = 'all';
-  state.filters.dispatchDatePreset = 'this_week';
+  state.filters.dispatchDatePreset = 'this_month';
   state.filters.dispatchDateFrom = range.from;
   state.filters.dispatchDateTo = range.to;
-  state.filters.dispatchStatus = 'open';
+  state.filters.dispatchStatus = 'all';
   state.filters.dispatchTechnician = 'all';
   state.filters.dispatchNeedsTicket = false;
   render();

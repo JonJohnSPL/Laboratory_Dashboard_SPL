@@ -360,10 +360,13 @@ test('dispatch board sorts ticket numbers naturally in either direction, with mi
   assert.match(readFunction(source, 'renderDispatchTable'), /key:'salesforceTicket', label:'Salesforce Ticket', sortable:true/);
 });
 
-test('dispatch date presets default to this week and include the requested periods', () => {
+test('dispatch date presets default to this month and include the requested periods', () => {
   const source = fs.readFileSync('field-dashboard.js', 'utf8');
   const renderDispatchSource = readFunction(source, 'renderDispatch');
-  assert.match(source, /dispatchDatePreset:'this_week'/);
+  assert.match(source, /dispatchDatePreset:'this_month'/);
+  assert.match(source, /dispatchStatus:'all'/);
+  assert.match(readFunction(source, 'clearDispatchFilters'), /getDispatchDateRangeForPreset\('this_month'\)/);
+  assert.match(readFunction(source, 'clearDispatchFilters'), /dispatchStatus = 'all'/);
   for(const label of ['This Week', 'Last Week', 'Next Week', 'This Month', 'Last Month', 'Next Month', 'Date Range']){
     assert.match(renderDispatchSource, new RegExp(label));
   }
