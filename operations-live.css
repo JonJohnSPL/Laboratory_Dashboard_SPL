@@ -477,6 +477,16 @@ footer {
   font-size: 10px;
 }
 
+.refresh-data {
+  padding: 4px 9px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: #b9c8da;
+  font: inherit;
+  cursor: pointer;
+}
+
 .connection-state {
   display: flex;
   align-items: center;
@@ -550,7 +560,8 @@ footer {
     grid-template-columns: minmax(0, 1fr) 65px 45px 72px;
   }
 
-  footer span:last-child {
-    display: none;
+  footer {
+    gap: 8px;
+    padding: 4px 14px;
   }
 }

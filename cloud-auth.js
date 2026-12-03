@@ -5,6 +5,7 @@
     config: {},
     mode: 'local',
     session: null,
+    sessionRefresh: null,
     user: null,
     access: createEmptyAccess(),
     ready: false,
@@ -550,8 +551,16 @@
       throw new Error('Sign-in required.');
     }
     if(isSessionExpiring(state.session)){
-      state.session = await refreshSession(state.session.refresh_token);
-      persistSession(state.session);
+      if(!state.sessionRefresh){
+        const previousSession = state.session;
+        state.sessionRefresh = refreshSession(previousSession.refresh_token).then((session) => {
+          if(state.session !== previousSession) return;
+          state.session = session;
+          persistSession(session);
+        }).finally(() => { state.sessionRefresh = null; });
+      }
+      await state.sessionRefresh;
+      if(!state.session) throw new Error('Sign-in required.');
     }
     if(!state.user){
       state.user = state.session.user || await fetchCurrentUser(state.session.access_token);
@@ -624,7 +633,9 @@
   async function parseAuthResponse(response){
     const payload = await response.json().catch(() => ({}));
     if(!response.ok){
-      throw new Error(payload?.msg || payload?.error_description || payload?.error || 'Authentication request failed.');
+      const error = new Error(payload?.msg || payload?.error_description || payload?.error || 'Authentication request failed.');
+      error.status = response.status;
+      throw error;
     }
     return payload;
   }
@@ -668,7 +679,9 @@
         renderSessionControls();
         showOverlay('Session expired. Sign in again.');
       }
-      throw new Error(payload?.message || payload?.error || `Request failed (${response.status}).`);
+      const error = new Error(payload?.message || payload?.error || `Request failed (${response.status}).`);
+      error.status = response.status;
+      throw error;
     }
     return payload;
   }

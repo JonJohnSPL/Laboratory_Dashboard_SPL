@@ -14,7 +14,7 @@
     rel="stylesheet"
   >
 
-  <link rel="stylesheet" href="operations-live.css">
+  <link rel="stylesheet" href="operations-live.css?v=egress-1">
 </head>
 
 <body>
@@ -115,15 +115,16 @@
   <footer>
     <span class="connection-state">
       <i id="sync-dot"></i>
-      <strong id="sync-status">Connecting…</strong>
+      <strong id="sync-status" role="status">Connecting…</strong>
     </span>
 
     <span id="last-sync">Waiting for data</span>
-    <span>Auto-refresh · 15 seconds</span>
+    <button id="refresh-data" class="refresh-data" type="button">Refresh data</button>
   </footer>
 
   <script src="app-config.js"></script>
-  <script src="cloud-auth.js"></script>
-  <script src="operations-live.js"></script>
+  <script src="cloud-auth.js?v=egress-1"></script>
+  <script src="dashboard-data.js?v=egress-1"></script>
+  <script src="operations-live.js?v=egress-1"></script>
 </body>
 </html>
