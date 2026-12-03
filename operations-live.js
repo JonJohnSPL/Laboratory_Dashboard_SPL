@@ -5,6 +5,8 @@
   const WIP_STORAGE_KEY = "lab-wip-workorders";
   const MAX_WIP_ROWS = 11;
   const MAX_JOBS_PER_DAY = 5;
+  const JOB_TYPE_COLORS = ["#fb8d85", "#66d9aa", "#c6a1f7", "#f2c668", "#6bb9f5", "#f292ca"];
+  const TECHNICIAN_COLORS = ["#27676b", "#8a4a18", "#654795", "#2b5386", "#8b3d58", "#3d6441"];
 
   const byId = (id) => document.getElementById(id);
 
@@ -254,6 +256,38 @@
     });
   }
 
+  function normalizeJobTypeKey(value) {
+    return String(value || "").toUpperCase().replace(/[^A-Z0-9]+/g, "_").replace(/^_|_$/g, "");
+  }
+
+  function getPaletteColor(value, palette) {
+    let hash = 0;
+
+    for (const character of value) {
+      hash = (Math.imul(hash, 31) + character.codePointAt(0)) >>> 0;
+    }
+
+    return palette[hash % palette.length];
+  }
+
+  function renderTechnician(technician) {
+    const [first, ...rest] = technician.name.trim().split(/\s+/);
+    const initials = [first, rest.at(-1) || ""]
+      .map((part) => part.match(/[\p{L}\p{N}]/u)?.[0] || "")
+      .join("")
+      .toLocaleUpperCase();
+    const color = getPaletteColor(technician.id || technician.name, TECHNICIAN_COLORS);
+
+    return `
+      <div class="job-technician">
+        <span>${escapeHtml(technician.name || "Assigned technician")}</span>
+        <span class="technician-badge" style="--technician-color: ${color}" aria-hidden="true">
+          ${escapeHtml(initials || "?")}
+        </span>
+      </div>
+    `;
+  }
+
   function renderFieldSchedule(data) {
     const weekStart = startOfCurrentWeek();
     const weekEnd = addDays(weekStart, 6);
@@ -269,12 +303,14 @@
       ])
     );
 
-    const projects = new Map(
-      data.projects.map((project) => [
-        project.id,
-        project.project_name
-      ])
-    );
+    const jobTypes = new Map();
+
+    for (const jobType of data.jobTypes) {
+      jobTypes.set(normalizeJobTypeKey(jobType.job_type_name), jobType);
+    }
+    for (const jobType of data.jobTypes) {
+      jobTypes.set(normalizeJobTypeKey(jobType.job_type_key), jobType);
+    }
 
     const sites = new Map(
       data.sites.map((site) => [
@@ -312,10 +348,10 @@
 
         technicianAssignments
           .get(assignment.job_id)
-          .push(
-            employees.get(assignment.resource_id) ||
-            "Assigned technician"
-          );
+          .push({
+            id: assignment.resource_id,
+            name: employees.get(assignment.resource_id) || ""
+          });
       });
 
     const endBoundary = addDays(weekEnd, 1);
@@ -360,44 +396,31 @@
         const jobCards = dayJobs
           .slice(0, MAX_JOBS_PER_DAY)
           .map((job) => {
-            const priorityClass = String(
-              job.priority || ""
-            ).toLowerCase();
-
-            const title =
-              clients.get(job.client_id) ||
-              job.scope_summary ||
-              job.job_type ||
-              "Field Job";
-
-            const location =
-              projects.get(job.project_id) ||
-              sites.get(job.site_id) ||
-              job.job_type ||
-              "Location TBD";
+            const priority = String(job.priority || "").toLowerCase();
+            const typeKey = normalizeJobTypeKey(job.job_type);
+            const jobType = typeKey ? jobTypes.get(typeKey) : null;
+            const typeName = jobType?.job_type_name || job.job_type || "Field Job";
+            const configuredColor = String(jobType?.job_type_color || "").trim();
+            const color = /^#?[0-9a-f]{6}$/i.test(configuredColor)
+              ? `#${configuredColor.replace(/^#/, "")}`
+              : typeKey ? getPaletteColor(typeKey, JOB_TYPE_COLORS) : "#9ab0c8";
+            const client = clients.get(job.client_id) || job.scope_summary;
+            const linkedSites = job.field_job_sites || [];
+            const siteIds = new Set([job.site_id, ...linkedSites.map((site) => site.site_id)]);
+            const location = Array.from(siteIds, (siteId) => sites.get(siteId))
+              .filter(Boolean)
+              .join(", ") || "Location TBD";
 
             const technicians =
               technicianAssignments.get(job.id) || [];
 
             return `
-              <article class="field-job ${escapeHtml(priorityClass)}">
-                <div class="job-time">
-                  ${escapeHtml(getJobTime(job))}
-                </div>
-
-                <div class="job-title">
-                  ${escapeHtml(title)}
-                </div>
-
-                <div class="job-meta">
-                  ${escapeHtml(location)}
-                  <br>
-                  ${escapeHtml(
-                    technicians.length
-                      ? technicians.join(", ")
-                      : "Unassigned"
-                  )}
-                </div>
+              <article class="field-job ${escapeHtml(priority)}" style="--job-color: ${color}">
+                <div class="job-type">${escapeHtml(typeName)}</div>
+                ${client ? `<div class="job-title">${escapeHtml(client)}</div>` : ""}
+                <div class="job-location">${escapeHtml(location)}</div>
+                <div class="job-time">${escapeHtml(getJobTime(job))}</div>
+                ${technicians.length ? technicians.map(renderTechnician).join("") : '<div class="job-technician">Unassigned</div>'}
               </article>
             `;
           })
@@ -421,8 +444,8 @@
                 })}
               </span>
 
-              <span class="day-number">
-                ${day.getDate()}
+              <span class="day-date">
+                ${formatShortDate(day)}
               </span>
             </div>
 
@@ -463,7 +486,7 @@
         appState,
         jobs,
         clients,
-        projects,
+        jobTypes,
         sites,
         assignments,
         employees
@@ -474,14 +497,14 @@
           )}`
         ),
 
-        request("/rest/v1/field_jobs?select=*"),
+        request("/rest/v1/field_jobs?select=*,field_job_sites(site_id)&field_job_sites.order=sort_order"),
 
         request(
           "/rest/v1/field_clients?select=id,client_name"
         ),
 
         request(
-          "/rest/v1/field_projects?select=id,project_name"
+          "/rest/v1/field_job_types?select=job_type_key,job_type_name,job_type_color"
         ),
 
         request(
@@ -515,7 +538,7 @@
       renderFieldSchedule({
         jobs: jobs || [],
         clients: clients || [],
-        projects: projects || [],
+        jobTypes: jobTypes || [],
         sites: sites || [],
         assignments: assignments || [],
         employees: employees || []
