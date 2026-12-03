@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent
 
 def fixture(name):
     text = (ROOT / name).read_text(encoding='utf-8')
-    text = re.sub(r'<script src="(?:app-config|cloud-auth)\.js"></script>', '', text)
+    text = re.sub(r'<script src="(?:app-config|cloud-auth)\.js(?:\?[^\"]*)?"></script>', '', text)
     return text.replace('<head>', f'<head><base href="{ROOT.as_uri()}/">')
 
 

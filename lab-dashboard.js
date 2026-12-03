@@ -228,9 +228,9 @@ async function loadSharedDirectory(){
     let next = { clients:[], projects:[], employees:[] };
     if(isRemoteStorageMode()){
       const [clients, projects, employees] = await Promise.all([
-        window.appAuth.requestJson('/rest/v1/field_clients?select=id,client_name,client_code,service_scope'),
-        window.appAuth.requestJson('/rest/v1/field_projects?select=id,client_id,project_name,service_scope,project_status'),
-        window.appAuth.requestJson('/rest/v1/employees?select=id,employee_first_name,employee_last_name,employee_name,home_spl_site,work_scope,lab_role,field_role,can_sample_transport,is_active,phone,email,notes')
+        labReference.get('/rest/v1/field_clients?select=id,client_name,client_code,service_scope', DIRECTORY_TTL_MS),
+        labReference.get('/rest/v1/field_projects?select=id,client_id,project_name,service_scope,project_status', DIRECTORY_TTL_MS),
+        labReference.get('/rest/v1/employees?select=id,employee_first_name,employee_last_name,employee_name,home_spl_site,work_scope,lab_role,field_role,can_sample_transport,is_active,phone,email,notes', DIRECTORY_TTL_MS)
       ]);
       next = {
         clients:(Array.isArray(clients) ? clients : []).map(row => normalizeSharedClientRecord(row, true)).filter(row => row.id),
@@ -257,6 +257,7 @@ async function loadSharedDirectory(){
     lastLoadedSharedDirectorySignature = signature;
     return true;
   } catch (error){
+    if(isRemoteStorageMode()) throw error;
     console.warn('Unable to load shared client/project directory:', error);
     return false;
   }
@@ -1241,10 +1242,13 @@ document.getElementById('subcontract-new-lab').addEventListener('keydown',e=>{ i
 const STORAGE_KEY = 'lab-wip-workorders';
 const SCHEDULE_STORAGE_KEY = 'lab-wip-daily-schedule';
 const SUBCONTRACT_LABS_STORAGE_KEY = 'lab-wip-subcontract-labs';
-const AUTO_REFRESH_MS = 15000;
+const { createReferenceCache, createAppStateReader, createRefreshLoop, DIRECTORY_TTL_MS, CATALOG_TTL_MS } = window.dashboardData;
+const labReference = createReferenceCache();
+const labState = createAppStateReader([STORAGE_KEY, SCHEDULE_STORAGE_KEY, SUBCONTRACT_LABS_STORAGE_KEY]);
+let labDataUserId;
 let saveTimer = null;
-let autoRefreshTimer = null;
-let autoRefreshInFlight = false;
+let pendingSaves = 0;
+let editRevision = 0;
 let lastLoadedWorkOrdersRaw = '';
 let lastLoadedScheduleRaw = '';
 let lastLoadedTestDefinitionsRaw = '';
@@ -1255,8 +1259,38 @@ function hideSaveStatusSoon(delay = 3000) { setTimeout(() => { const el = docume
 function isRemoteStorageMode(){ return !!(window.appAuth && typeof window.appAuth.getMode === 'function' && window.appAuth.getMode() === 'remote'); }
 function isInteractionOverlayOpen(){ return ['modal-overlay','samples-overlay','subcontract-overlay','test-select-overlay'].some(id => document.getElementById(id)?.classList.contains('open')); }
 function rememberLoadedState(woRaw, scheduleRaw, testDefinitionsRaw, subcontractLabsRaw){ lastLoadedWorkOrdersRaw = typeof woRaw === 'string' ? woRaw : ''; lastLoadedScheduleRaw = typeof scheduleRaw === 'string' ? scheduleRaw : ''; lastLoadedTestDefinitionsRaw = typeof testDefinitionsRaw === 'string' ? testDefinitionsRaw : ''; lastLoadedSubcontractLabsRaw = typeof subcontractLabsRaw === 'string' ? subcontractLabsRaw : ''; }
-async function saveData() { const storageAdapter = getStorageAdapter(); clearTimeout(saveTimer); saveTimer = null; showSaveStatus('saving', 'SAVING...'); try { WOs.forEach(syncWorkOrderStageAfterSubcontract); normalizeScheduleState(); setSubcontractLabs(subcontractLabs); const woRaw = JSON.stringify(WOs); const scheduleRaw = JSON.stringify(scheduleState); const catalogRaw = lastLoadedTestDefinitionsRaw || JSON.stringify({types:catalogTestDefinitions,aliases:testTypeAliases,setups:labTestSetups,instruments:labInstruments,sites:labSites}); const subcontractLabsRaw = JSON.stringify(subcontractLabs); await Promise.all([storageAdapter.set(STORAGE_KEY, woRaw), storageAdapter.set(SCHEDULE_STORAGE_KEY, scheduleRaw), storageAdapter.set(SUBCONTRACT_LABS_STORAGE_KEY, subcontractLabsRaw)]); rememberLoadedState(woRaw, scheduleRaw, catalogRaw, subcontractLabsRaw); showSaveStatus('saved', 'SAVED'); hideSaveStatusSoon(); } catch (e) { showSaveStatus('error', 'SAVE FAILED'); console.error('Storage save error:', e); } }
-function scheduleSave() { clearTimeout(saveTimer); saveTimer = setTimeout(saveData, 600); }
+async function saveData(){
+  const storageAdapter = getStorageAdapter();
+  clearTimeout(saveTimer);
+  saveTimer = null;
+  pendingSaves++;
+  showSaveStatus('saving', 'SAVING...');
+  try {
+    WOs.forEach(syncWorkOrderStageAfterSubcontract);
+    normalizeScheduleState();
+    setSubcontractLabs(subcontractLabs);
+    const woRaw = JSON.stringify(WOs);
+    const scheduleRaw = JSON.stringify(scheduleState);
+    const catalogRaw = lastLoadedTestDefinitionsRaw || JSON.stringify({types:catalogTestDefinitions,aliases:testTypeAliases,setups:labTestSetups,instruments:labInstruments,sites:labSites});
+    const subcontractLabsRaw = JSON.stringify(subcontractLabs);
+    const results = await Promise.allSettled([
+      storageAdapter.set(STORAGE_KEY, woRaw),
+      storageAdapter.set(SCHEDULE_STORAGE_KEY, scheduleRaw),
+      storageAdapter.set(SUBCONTRACT_LABS_STORAGE_KEY, subcontractLabsRaw)
+    ]);
+    const failure = results.find((result) => result.status === 'rejected');
+    if(failure) throw failure.reason;
+    rememberLoadedState(woRaw, scheduleRaw, catalogRaw, subcontractLabsRaw);
+    showSaveStatus('saved', 'SAVED');
+    hideSaveStatusSoon();
+  } catch(error){
+    showSaveStatus('error', 'SAVE FAILED');
+    console.error('Storage save error:', error);
+  } finally {
+    pendingSaves--;
+  }
+}
+function scheduleSave() { editRevision++; clearTimeout(saveTimer); saveTimer = setTimeout(saveData, 600); }
 function normalizeLabSite(row){ return { id:String(row?.id || ''), siteCode:String(row?.siteCode || row?.site_code || ''), siteName:String(row?.siteName || row?.site_name || ''), isActive:row?.isActive !== false && row?.is_active !== false }; }
 function normalizeLabInstrument(row){ return { id:String(row?.id || ''), splSiteId:String(row?.splSiteId || row?.spl_site_id || ''), instrumentCode:String(row?.instrumentCode || row?.instrument_code || ''), instrumentName:String(row?.instrumentName || row?.instrument_name || ''), isActive:row?.isActive !== false && row?.is_active !== false }; }
 function applyCatalogBundle(bundle){
@@ -1309,11 +1343,11 @@ function reconcileUnassignedTestSetups(){
 async function loadCatalogBundle(storageAdapter){
   if(isRemoteStorageMode()){
     const [types,aliases,setups,instruments,sites]=await Promise.all([
-      window.appAuth.requestJson('/rest/v1/lab_test_types?select=*&order=test_code.asc'),
-      window.appAuth.requestJson('/rest/v1/lab_test_type_aliases?select=*'),
-      window.appAuth.requestJson('/rest/v1/lab_test_setups?select=*'),
-      window.appAuth.requestJson('/rest/v1/lab_instruments?select=*'),
-      window.appAuth.requestJson('/rest/v1/field_spl_sites?select=*&order=site_name.asc')
+      labReference.get('/rest/v1/lab_test_types?select=id,test_code,test_name,matrix_type,method_id,is_active&order=test_code.asc', CATALOG_TTL_MS),
+      labReference.get('/rest/v1/lab_test_type_aliases?select=id,test_type_id,alias_code', CATALOG_TTL_MS),
+      labReference.get('/rest/v1/lab_test_setups?select=id,test_type_id,spl_site_id,setup_kind,instrument_id,estimated_minutes,workload_counting,workload_bundle,bundle_priority,is_migration_placeholder,is_active', CATALOG_TTL_MS),
+      labReference.get('/rest/v1/lab_instruments?select=id,spl_site_id,instrument_code,instrument_name,is_active', CATALOG_TTL_MS),
+      labReference.get('/rest/v1/field_spl_sites?select=id,site_code,site_name,is_active&order=site_name.asc', CATALOG_TTL_MS)
     ]); return {types:types||[],aliases:aliases||[],setups:setups||[],instruments:instruments||[],sites:sites||[]};
   }
   const [fieldResult,definitionsResult]=await Promise.all([storageAdapter.get(FIELD_DIRECTORY_STORAGE_KEY),storageAdapter.get(TEST_DEFINITION_STORAGE_KEY)]); const field=fieldResult?.value?JSON.parse(fieldResult.value):{}; const legacy=definitionsResult?.value?JSON.parse(definitionsResult.value):getDefaultTestDefinitions();
@@ -1331,12 +1365,18 @@ let changed = false;
 let sharedChanged = false;
 try {
 const storageAdapter = getStorageAdapter();
-const [woResult, scheduleResult, catalogBundle, subcontractLabsResult, sharedDirectoryChanged] = await Promise.all([ storageAdapter.get(STORAGE_KEY), storageAdapter.get(SCHEDULE_STORAGE_KEY), loadCatalogBundle(storageAdapter), storageAdapter.get(SUBCONTRACT_LABS_STORAGE_KEY), loadSharedDirectory() ]);
+const revisionAtStart = editRevision;
+const remote = isRemoteStorageMode();
+const keys = [STORAGE_KEY, SCHEDULE_STORAGE_KEY, SUBCONTRACT_LABS_STORAGE_KEY];
+const [values, catalogBundle, sharedDirectoryChanged] = await Promise.all([
+  remote ? labState.load().then((rows) => keys.map((key) => rows.get(key)?.storage_value)) : Promise.all(keys.map(async (key) => (await storageAdapter.get(key))?.value)),
+  loadCatalogBundle(storageAdapter),
+  loadSharedDirectory()
+]);
+if(remote && (revisionAtStart !== editRevision || pendingSaves || window.appAuth.getUser()?.id !== labDataUserId)) return false;
 sharedChanged = !!sharedDirectoryChanged;
-const woRaw = typeof woResult?.value === 'string' ? woResult.value : '';
-const scheduleRaw = typeof scheduleResult?.value === 'string' ? scheduleResult.value : '';
+const [woRaw, scheduleRaw, subcontractLabsRaw] = values.map((value) => typeof value === 'string' ? value : '');
 const testDefinitionsRaw = JSON.stringify(catalogBundle);
-const subcontractLabsRaw = typeof subcontractLabsResult?.value === 'string' ? subcontractLabsResult.value : '';
 if(woRaw === lastLoadedWorkOrdersRaw && scheduleRaw === lastLoadedScheduleRaw && testDefinitionsRaw === lastLoadedTestDefinitionsRaw && subcontractLabsRaw === lastLoadedSubcontractLabsRaw && !sharedChanged) return false;
 if(testDefinitionsRaw) { applyCatalogBundle(catalogBundle); loadedTestDefinitions = true; changed = true; }
 if(subcontractLabsRaw) { const parsedLabs = JSON.parse(subcontractLabsRaw); if(Array.isArray(parsedLabs)) { setSubcontractLabs(parsedLabs); loadedSubcontractLabs = true; changed = true; } } else if(lastLoadedSubcontractLabsRaw !== '') { setSubcontractLabs([]); changed = true; }
@@ -1350,17 +1390,44 @@ normalizeScheduleState();
 renderDynamicTestUI();
 rememberLoadedState(woRaw, scheduleRaw, testDefinitionsRaw, subcontractLabsRaw);
 if (changed || sharedChanged) { render(); renderSchedule(); if (!silent) { showSaveStatus('loaded', `${WOs.length} WOs | ${scheduleState.entries.length} scheduled`); hideSaveStatusSoon(); } }
-} catch (e) { console.log('No saved data found.'); }
+} catch (error) { if(isRemoteStorageMode()) throw error; console.warn('Unable to load saved data:', error); }
 return changed || loadedWOs || loadedSchedule || loadedTestDefinitions || loadedSubcontractLabs || sharedChanged;
 }
-async function refreshFromSharedStorage(){ if(!isRemoteStorageMode() || document.hidden || saveTimer || isInteractionOverlayOpen() || autoRefreshInFlight) return; autoRefreshInFlight = true; try { const changed = await loadData({ silent:true }); if(changed){ showSaveStatus('loaded', 'SYNCED'); hideSaveStatusSoon(1800); } } finally { autoRefreshInFlight = false; } }
-function stopAutoRefresh(){ if(autoRefreshTimer){ clearInterval(autoRefreshTimer); autoRefreshTimer = null; } }
-function startAutoRefresh(){ stopAutoRefresh(); if(!isRemoteStorageMode()) return; autoRefreshTimer = setInterval(() => { refreshFromSharedStorage(); }, AUTO_REFRESH_MS); }
-document.addEventListener('visibilitychange', () => { if(!document.hidden) refreshFromSharedStorage(); });
+const labRefreshStatus = document.getElementById('lab-refresh-status');
+let labLastUpdated = '';
+const labRefreshLoop = createRefreshLoop(async () => {
+  const userId = window.appAuth.getUser()?.id;
+  if(!userId || saveTimer || pendingSaves || isInteractionOverlayOpen()) return;
+  if(userId !== labDataUserId){
+    labDataUserId = userId;
+    labReference.clear();
+    labState.clear();
+  }
+  const changed = await loadData({ silent:true });
+  labLastUpdated = `Last updated ${new Date().toLocaleTimeString([], { hour:'numeric', minute:'2-digit' })}`;
+  labRefreshStatus.textContent = labLastUpdated;
+  if(changed){ showSaveStatus('loaded', 'SYNCED'); hideSaveStatusSoon(1800); }
+}, (error, limitReached) => {
+  console.warn('Lab WIP refresh failed:', error);
+  const message = limitReached ? 'Data service limit reached' : 'Connection issue · Retrying';
+  labRefreshStatus.textContent = labLastUpdated ? `${message} · ${labLastUpdated}` : message;
+});
+document.getElementById('lab-refresh-data').addEventListener('click', () => {
+  labReference.clear();
+  labRefreshLoop.retry();
+});
 const _origToggleDone = toggleDone; toggleDone = function(id) { _origToggleDone(id); scheduleSave(); };
 const _origSaveWO = saveWO; saveWO = function() { if(_origSaveWO()) scheduleSave(); };
 const _origDeleteWO = deleteWO; deleteWO = function() { if(!editId)return;
 if(!confirm('Delete this work order? This cannot be undone.'))return; WOs=WOs.filter(w=>w.id!==editId); closeModal();render(); scheduleSave(); };
-(async function init() { renderDynamicTestUI(); await (window.authReadyPromise || Promise.resolve()); await loadData(); renderDynamicTestUI(); render(); renderSchedule(); switchView('queue'); startAutoRefresh(); refreshFromSharedStorage();
+(async function init() {
+  renderDynamicTestUI();
+  await (window.authReadyPromise || Promise.resolve());
+  if(!isRemoteStorageMode()){
+    await loadData();
+    document.getElementById('lab-refresh-data').hidden = true;
+  }
+  renderDynamicTestUI(); render(); renderSchedule(); switchView('queue');
+  if(isRemoteStorageMode()) labRefreshLoop.start();
 })();
 

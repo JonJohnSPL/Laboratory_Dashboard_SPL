@@ -1,7 +1,6 @@
 (function () {
   "use strict";
 
-  const REFRESH_INTERVAL = 15000;
   const WIP_STORAGE_KEY = "lab-wip-workorders";
   const MAX_WIP_ROWS = 11;
   const MAX_JOBS_PER_DAY = 5;
@@ -14,7 +13,10 @@
 
   const byId = (id) => document.getElementById(id);
 
-  let refreshInProgress = false;
+  const { createReferenceCache, createAppStateReader, createRefreshLoop, DIRECTORY_TTL_MS } = window.dashboardData;
+  const directory = createReferenceCache();
+  const workOrderState = createAppStateReader([WIP_STORAGE_KEY]);
+  let activeUserId;
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -367,8 +369,8 @@
     );
 
     const technicianAssignments = new Map();
-    const assignments = data.assignments.filter(
-      (assignment) => assignment.assignment_type === "Technician"
+    const assignments = data.jobs.flatMap((job) =>
+      (job.field_job_assignments || []).map((assignment) => ({ ...assignment, job_id: job.id }))
     );
     const technicianColors = getTechnicianColors(assignments);
 
@@ -439,7 +441,6 @@
         const jobCards = dayJobs
           .slice(0, MAX_JOBS_PER_DAY)
           .map((job) => {
-            const priority = String(job.priority || "").toLowerCase();
             const typeKey = normalizeJobTypeKey(job.job_type);
             const jobType = typeKey ? jobTypes.get(typeKey) : null;
             const typeName = jobType?.job_type_name || job.job_type || "Field Job";
@@ -458,7 +459,7 @@
               technicianAssignments.get(job.id) || [];
 
             return `
-              <article class="field-job ${escapeHtml(priority)}" style="--job-color: ${color}">
+              <article class="field-job" style="--job-color: ${color}">
                 <div class="job-type">${escapeHtml(typeName)}</div>
                 ${client ? `<div class="job-title">${escapeHtml(client)}</div>` : ""}
                 <div class="job-location">${escapeHtml(location)}</div>
@@ -506,118 +507,65 @@
     ).join("");
   }
 
+  function loadWeeklyJobs() {
+    const start = startOfCurrentWeek();
+    const end = addDays(start, 7);
+    const scheduled = `and(scheduled_start.gte.${start.toISOString()},scheduled_start.lt.${end.toISOString()})`;
+    const requested = `and(scheduled_start.is.null,requested_date.gte.${localDateKey(start)},requested_date.lt.${localDateKey(end)})`;
+    const columns = "id,client_id,site_id,job_type,scheduled_start,requested_date,scope_summary,field_job_sites(site_id),field_job_assignments(resource_id)";
+    const filter = `or=(${scheduled},${requested})&field_job_sites.order=sort_order&field_job_assignments.assignment_type=eq.Technician`;
+    return window.appAuth.requestJson(`/rest/v1/field_jobs?select=${columns}&${filter}`);
+  }
+
   async function refreshDashboard() {
-    if (refreshInProgress || document.hidden) {
-      return;
+    const user = window.appAuth.getUser();
+    if (!user) return;
+
+    if (user.id !== activeUserId) {
+      if (activeUserId !== undefined) {
+        renderWorkOrders([]);
+        renderFieldSchedule({ jobs: [], clients: [], jobTypes: [], sites: [], employees: [] });
+        byId("last-sync").textContent = "Waiting for data";
+      }
+      activeUserId = user.id;
+      directory.clear();
+      workOrderState.clear();
     }
 
-    refreshInProgress = true;
+    const [appState, jobs, clients, jobTypes, sites, employees] = await Promise.all([
+      workOrderState.load(),
+      loadWeeklyJobs(),
+      directory.get("/rest/v1/field_clients?select=id,client_name", DIRECTORY_TTL_MS),
+      directory.get("/rest/v1/field_job_types?select=job_type_key,job_type_name,job_type_color", DIRECTORY_TTL_MS),
+      directory.get("/rest/v1/field_sites?select=id,site_name", DIRECTORY_TTL_MS),
+      directory.get("/rest/v1/employees?select=id,employee_name,employee_first_name,employee_last_name", DIRECTORY_TTL_MS)
+    ]);
+    if (user.id !== window.appAuth.getUser()?.id) return;
 
-    byId("sync-status").textContent = "Refreshing…";
-    byId("sync-dot").className = "";
+    const parsedValue = JSON.parse(appState.get(WIP_STORAGE_KEY)?.storage_value || "[]");
+    const workOrders = Array.isArray(parsedValue) ? parsedValue : parsedValue?.workOrders;
+    renderWorkOrders(Array.isArray(workOrders) ? workOrders : []);
+    renderFieldSchedule({ jobs, clients, jobTypes, sites, employees });
 
-    try {
-      await (window.authReadyPromise || Promise.resolve());
-
-      if (!window.appAuth?.requestJson) {
-        throw new Error("The application authentication service is unavailable.");
-      }
-
-      const request = window.appAuth.requestJson;
-
-      const [
-        appState,
-        jobs,
-        clients,
-        jobTypes,
-        sites,
-        assignments,
-        employees
-      ] = await Promise.all([
-        request(
-          `/rest/v1/app_state?select=storage_value&storage_key=eq.${encodeURIComponent(
-            WIP_STORAGE_KEY
-          )}`
-        ),
-
-        request("/rest/v1/field_jobs?select=*,field_job_sites(site_id)&field_job_sites.order=sort_order"),
-
-        request(
-          "/rest/v1/field_clients?select=id,client_name"
-        ),
-
-        request(
-          "/rest/v1/field_job_types?select=job_type_key,job_type_name,job_type_color"
-        ),
-
-        request(
-          "/rest/v1/field_sites?select=id,site_name"
-        ),
-
-        request(
-          "/rest/v1/field_job_assignments?select=job_id,assignment_type,resource_id"
-        ),
-
-        request(
-          "/rest/v1/employees?select=id,employee_name,employee_first_name,employee_last_name"
-        )
-      ]);
-
-      let workOrders = [];
-
-      try {
-        const rawValue = appState?.[0]?.storage_value || "[]";
-        const parsedValue = JSON.parse(rawValue);
-
-        workOrders = Array.isArray(parsedValue)
-          ? parsedValue
-          : parsedValue?.workOrders || [];
-      } catch (error) {
-        console.warn("Unable to parse laboratory WIP data.", error);
-      }
-
-      renderWorkOrders(workOrders);
-
-      renderFieldSchedule({
-        jobs: jobs || [],
-        clients: clients || [],
-        jobTypes: jobTypes || [],
-        sites: sites || [],
-        assignments: assignments || [],
-        employees: employees || []
-      });
-
-      byId("sync-status").textContent = "Connected";
-      byId("sync-dot").className = "connected";
-
-      byId("last-sync").textContent =
-        `Last updated ${new Date().toLocaleTimeString("en-US", {
-          hour: "numeric",
-          minute: "2-digit",
-          second: "2-digit"
-        })}`;
-    } catch (error) {
-      console.error("Live dashboard refresh failed:", error);
-
-      byId("sync-status").textContent = "Connection issue";
-      byId("sync-dot").className = "error";
-      byId("last-sync").textContent = "Retrying automatically";
-    } finally {
-      refreshInProgress = false;
-    }
+    byId("sync-status").textContent = "Connected";
+    byId("sync-dot").className = "connected";
+    byId("last-sync").textContent = `Last updated ${new Date().toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      second: "2-digit"
+    })}`;
   }
 
   updateClock();
-
   setInterval(updateClock, 1000);
-
-  refreshDashboard();
-
-  setInterval(refreshDashboard, REFRESH_INTERVAL);
-
-  document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) {
-      refreshDashboard();
-    }
+  const refreshLoop = createRefreshLoop(refreshDashboard, (error, limitReached) => {
+    console.warn("Live dashboard refresh failed:", error);
+    byId("sync-status").textContent = limitReached ? "Data service limit reached" : "Connection issue · Retrying";
+    byId("sync-dot").className = "error";
+  });
+  window.authReadyPromise.then(() => refreshLoop.start());
+  byId("refresh-data").addEventListener("click", () => {
+    directory.clear();
+    refreshLoop.retry();
   });
 })();

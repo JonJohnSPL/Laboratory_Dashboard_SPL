@@ -49,7 +49,9 @@
 <button id="view-pending-btn" class="view-btn" onclick="switchView('pending')">Results Pending</button>
 <button id="view-schedule-btn" class="view-btn" onclick="switchView('schedule')">Daily Scheduling</button>
 <button id="view-complete-btn" class="view-btn" type="button" onclick="switchView('complete')">Mark Complete</button>
-<label class="tb-label" style="margin-left:auto;display:flex;align-items:center;gap:8px;">SPL Lab <select id="lab-site-select" onchange="selectLabSite(this.value)"></select></label>
+<span id="lab-refresh-status" class="tb-label" role="status" style="margin-left:auto"></span>
+<button type="button" id="lab-refresh-data" class="sec-btn">Refresh data</button>
+<label class="tb-label" style="display:flex;align-items:center;gap:8px;">SPL Lab <select id="lab-site-select" onchange="selectLabSite(this.value)"></select></label>
 </div>
 <div id="calendar-screen" class="screen">
 <div class="toolbar lab-calendar-toolbar">
@@ -539,10 +541,11 @@ window.APP_CONFIG = Object.assign({}, window.APP_CONFIG || {}, {
   requiresAppAdmin: false
 });
 </script>
-<script src="cloud-auth.js"></script>
+<script src="cloud-auth.js?v=egress-1"></script>
+<script src="dashboard-data.js?v=egress-1"></script>
 <script src="lab-wip-dates.js"></script>
 <script src="lab-calendar.js"></script>
-<script src="lab-dashboard.js"></script>
+<script src="lab-dashboard.js?v=egress-1"></script>
 </body>
 </html> 
 
