@@ -2,8 +2,11 @@
   "use strict";
 
   const WIP_STORAGE_KEY = "lab-wip-workorders";
-  const MAX_WIP_ROWS = 11;
-  const MAX_JOBS_PER_DAY = 5;
+  const LAB_MIN_VIEW_MS = 20_000;
+  const SCROLL_TOP_PAUSE_MS = 3_000;
+  const SCROLL_BOTTOM_PAUSE_MS = 4_000;
+  const LAB_RESET_PAUSE_MS = 2_000;
+  const SCROLL_PX_PER_SECOND = 30;
   const JOB_TYPE_COLORS = ["#fb8d85", "#66d9aa", "#c6a1f7", "#f2c668", "#6bb9f5", "#f292ca"];
   const TECHNICIAN_COLORS = [
     "#176f73", "#963e25", "#7044a0", "#235da3",
@@ -14,9 +17,105 @@
   const byId = (id) => document.getElementById(id);
 
   const { createReferenceCache, createAppStateReader, createRefreshLoop, DIRECTORY_TTL_MS } = window.dashboardData;
+  const { buildTestRowKey, getLegacyTestRows, getAssignmentIdentity } = window.LabWipSubcontracts;
   const directory = createReferenceCache();
   const workOrderState = createAppStateReader([WIP_STORAGE_KEY]);
+  const renderedMarkup = new WeakMap();
+  const labViews = [
+    { panel: byId("wip-panel"), roll: createRollingList(byId("wip-list"), LAB_MIN_VIEW_MS, LAB_RESET_PAUSE_MS) },
+    { panel: byId("subcontract-panel"), roll: createRollingList(byId("subcontract-list"), LAB_MIN_VIEW_MS, LAB_RESET_PAUSE_MS) }
+  ];
   let activeUserId;
+  let activeLabView = 0;
+  let fieldRolls = [];
+  let lastFrameTime = null;
+  let rolling = false;
+
+  function fitDashboard() {
+    const dashboard = byId("tv-dashboard");
+    const viewport = document.documentElement;
+    const scale = Math.min(viewport.clientWidth / dashboard.offsetWidth, viewport.clientHeight / dashboard.offsetHeight);
+    dashboard.style.setProperty("--dashboard-scale", scale);
+  }
+
+  function setMarkup(element, markup) {
+    if (renderedMarkup.get(element) === markup) return false;
+    element.innerHTML = markup;
+    renderedMarkup.set(element, markup);
+    return true;
+  }
+
+  function createRollingList(viewport, minimumDuration = 0, resetPause = 0) {
+    let distance = 0;
+    let elapsed = 0;
+    let position = 0;
+    let finishAt = null;
+
+    function moveTo(top) {
+      if (top !== position) viewport.scrollTop = position = top;
+    }
+
+    function reset() {
+      elapsed = 0;
+      finishAt = null;
+      moveTo(0);
+    }
+
+    return {
+      viewport,
+      measure() {
+        distance = Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+        position = viewport.scrollTop;
+      },
+      reset,
+      advance(delta) {
+        if (!distance && !minimumDuration) {
+          reset();
+          return false;
+        }
+
+        elapsed += delta;
+        if (finishAt === null) {
+          const rollEnd = SCROLL_TOP_PAUSE_MS + distance * 1000 / SCROLL_PX_PER_SECOND;
+          if (distance && elapsed < rollEnd + SCROLL_BOTTOM_PAUSE_MS) {
+            const scroll = Math.round((elapsed - SCROLL_TOP_PAUSE_MS) * SCROLL_PX_PER_SECOND / 1000);
+            moveTo(Math.min(distance, Math.max(0, scroll)));
+            return false;
+          }
+
+          moveTo(0);
+          if (!distance) {
+            // A list that gains overflow during its dwell can still complete a pass.
+            if (elapsed < minimumDuration) return false;
+          }
+          finishAt = distance ? Math.max(minimumDuration, elapsed + resetPause) : elapsed;
+        }
+        if (elapsed < finishAt) return false;
+
+        reset();
+        return true;
+      }
+    };
+  }
+
+  function showLabView(index) {
+    labViews[activeLabView].roll.reset();
+    labViews[activeLabView].panel.hidden = true;
+    activeLabView = index;
+    labViews[activeLabView].panel.hidden = false;
+    labViews[activeLabView].roll.measure();
+    labViews[activeLabView].roll.reset();
+  }
+
+  function advanceDashboard(timestamp) {
+    const delta = lastFrameTime === null ? 0 : timestamp - lastFrameTime;
+    lastFrameTime = timestamp;
+    if (labViews[activeLabView].roll.advance(delta)) {
+      showLabView((activeLabView + 1) % labViews.length);
+    }
+    fieldRolls.forEach((roll) => roll.advance(delta));
+    requestAnimationFrame(advanceDashboard);
+  }
 
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -93,11 +192,7 @@
     });
   }
 
-  function getWorkOrderTestCount(workOrder) {
-    if (Array.isArray(workOrder.testRows)) {
-      return workOrder.testRows.filter((row) => !row?.subcontracted).length;
-    }
-
+  function getLegacyTestCount(workOrder) {
     if (workOrder.counts && typeof workOrder.counts === "object") {
       return Object.values(workOrder.counts).reduce(
         (total, value) => total + (Number(value) || 0),
@@ -109,6 +204,37 @@
       (Number(workOrder.gas) || 0) +
       (Number(workOrder.liq) || 0)
     );
+  }
+
+  function getWorkOrderTestBreakdown(workOrder) {
+    const rows = Array.isArray(workOrder.testRows) && workOrder.testRows.length
+      ? workOrder.testRows.map((row, index) => ({ row, rowKey: buildTestRowKey(row, index) }))
+      : getLegacyTestRows(workOrder.samples);
+    const rowKeys = new Set(rows.map(({ rowKey }) => rowKey));
+    const outsideTests = new Map();
+    const assignments = Array.isArray(workOrder.subcontractedTests) ? workOrder.subcontractedTests : [];
+
+    for (const item of assignments) {
+      const assignment = getAssignmentIdentity(item);
+      if (assignment && (rowKeys.has(assignment.rowKey) || item.testType || item.testCode || item.type)) {
+        outsideTests.set(assignment.rowKey, assignment.labName);
+      }
+    }
+
+    for (const { row, rowKey } of rows) {
+      if (row?.subcontracted && !outsideTests.has(rowKey)) {
+        outsideTests.set(rowKey, row.labName || "");
+      }
+    }
+
+    const labs = [...new Set([...outsideTests.values()].filter(Boolean))];
+    return {
+      inHouseCount: rows.length
+        ? rows.filter(({ rowKey }) => !outsideTests.has(rowKey)).length
+        : getLegacyTestCount(workOrder),
+      outsideCount: outsideTests.size,
+      outsideLab: labs.join(", ") || "Unassigned Lab"
+    };
   }
 
   function getClientName(workOrder) {
@@ -123,7 +249,7 @@
   function getActiveWorkOrders(workOrders) {
     return workOrders
       .filter((workOrder) => {
-        const stage = String(workOrder.stage || "").toLowerCase();
+        const stage = String(workOrder.stage || "").trim().toLowerCase();
 
         return (
           !workOrder.complete &&
@@ -158,84 +284,50 @@
     byId("metric-overdue").textContent = overdueCount;
     byId("metric-due").textContent = dueTodayCount;
 
-    if (!openWorkOrders.length) {
-      byId("wip-list").innerHTML = `
-        <div class="empty-state">No open laboratory work orders.</div>
-      `;
-
-      return;
+    const labRows = [];
+    const subcontractRows = [];
+    for (const workOrder of openWorkOrders) {
+      const { inHouseCount, outsideCount, outsideLab } = getWorkOrderTestBreakdown(workOrder);
+      if (inHouseCount || !outsideCount) {
+        labRows.push(renderWorkOrderRow(workOrder, today, inHouseCount));
+      }
+      if (outsideCount) {
+        subcontractRows.push(renderWorkOrderRow(workOrder, today, outsideCount, outsideLab));
+      }
     }
 
-    byId("wip-list").innerHTML = openWorkOrders
-      .slice(0, MAX_WIP_ROWS)
-      .map((workOrder) => {
-        const overdue =
-          workOrder.dueDate &&
-          workOrder.dueDate < today;
+    setMarkup(byId("wip-rows"), labRows.join("") ||
+      '<tr><td colspan="4" class="empty-state">No open in-house laboratory work orders.</td></tr>');
+    setMarkup(byId("subcontract-rows"), subcontractRows.join("") ||
+      '<tr><td colspan="5" class="empty-state">No open subcontracted work orders.</td></tr>');
+    labViews[activeLabView].roll.measure();
+  }
 
-        const priority = String(
-          workOrder.priority || ""
-        ).toUpperCase();
+  function renderWorkOrderRow(workOrder, today, testCount, outsideLab = "") {
+    const dueDate = parseDate(workOrder.dueDate);
+    const overdue = workOrder.dueDate && workOrder.dueDate < today;
+    const priority = String(workOrder.priority || "").toUpperCase();
+    const stage = outsideLab ? "Subcontracted" : String(workOrder.stage || "Running");
+    const urgent = priority === "HIGH" || priority === "URGENT";
+    const pending = outsideLab || stage.toLowerCase().includes("pending");
+    const badgeClass = urgent ? "high" : pending ? "pending" : "";
+    const project = workOrder.projectName || workOrder.project || workOrder.notes;
 
-        const stage = String(
-          workOrder.stage || "Running"
-        );
-
-        let badgeClass = "";
-
-        if (priority === "HIGH" || priority === "URGENT") {
-          badgeClass = "high";
-        } else if (stage.toLowerCase().includes("pending")) {
-          badgeClass = "pending";
-        }
-
-        const badgeText =
-          priority === "HIGH" || priority === "URGENT"
-            ? priority
-            : stage;
-
-        const dueDate = parseDate(workOrder.dueDate);
-
-        return `
-          <article class="wip-row">
-            <div>
-              <div class="work-order-title">
-                WO ${escapeHtml(workOrder.number || "—")}
-                ·
-                ${escapeHtml(getClientName(workOrder))}
-              </div>
-
-              <div class="work-order-subtitle">
-                ${escapeHtml(
-                  workOrder.projectName ||
-                  workOrder.project ||
-                  workOrder.notes ||
-                  "Active laboratory work"
-                )}
-              </div>
-            </div>
-
-            <div class="due-date ${overdue ? "overdue" : ""}">
-              ${dueDate ? escapeHtml(formatShortDate(dueDate)) : "No date"}
-
-              ${
-                overdue
-                  ? `<div class="work-order-subtitle">Overdue</div>`
-                  : ""
-              }
-            </div>
-
-            <div class="test-count">
-              ${getWorkOrderTestCount(workOrder)}
-            </div>
-
-            <span class="status-badge ${badgeClass}">
-              ${escapeHtml(badgeText)}
-            </span>
-          </article>
-        `;
-      })
-      .join("");
+    return `
+      <tr class="wip-row">
+        <td>
+          <div class="work-order-title">WO ${escapeHtml(workOrder.number || "—")} · ${escapeHtml(getClientName(workOrder))}</div>
+          ${project ? `<div class="work-order-subtitle">${escapeHtml(project)}</div>` : ""}
+        </td>
+        ${outsideLab ? `<td class="outside-lab" title="${escapeHtml(outsideLab)}">${escapeHtml(outsideLab)}</td>` : ""}
+        <td class="due-date ${overdue ? "overdue" : ""}">
+          ${dueDate ? escapeHtml(formatShortDate(dueDate)) : "No date"}
+          ${overdue ? '<div class="work-order-subtitle">Overdue</div>' : ""}
+        </td>
+        <td class="test-count">${testCount}</td>
+        <td><span class="status-badge ${badgeClass}">${escapeHtml(urgent ? priority : stage)}</span></td>
+      </tr>
+    `;
   }
 
   function getFieldJobDate(job) {
@@ -436,10 +528,22 @@
 
     const scheduleGrid = byId("schedule-grid");
     scheduleGrid.style.setProperty("--schedule-days", days.length);
-    scheduleGrid.innerHTML = days.map(
-      ({ day, dayKey, dayJobs }) => {
+    const daysChanged = setMarkup(scheduleGrid, days.map(({ day, dayKey }) => `
+      <div class="schedule-day ${dayKey === todayKey ? "today" : ""}">
+        <div class="day-heading">
+          <span class="day-name">${day.toLocaleDateString("en-US", { weekday: "short" })}</span>
+          <span class="day-date">${formatShortDate(day)}</span>
+        </div>
+        <div class="day-jobs"><div class="day-job-cards"></div></div>
+      </div>
+    `).join(""));
+    if (daysChanged) {
+      fieldRolls = Array.from(scheduleGrid.querySelectorAll(".day-jobs"), (viewport) => createRollingList(viewport));
+    }
+
+    days.forEach(
+      ({ dayJobs }, dayIndex) => {
         const jobCards = dayJobs
-          .slice(0, MAX_JOBS_PER_DAY)
           .map((job) => {
             const typeKey = normalizeJobTypeKey(job.job_type);
             const jobType = typeKey ? jobTypes.get(typeKey) : null;
@@ -470,41 +574,11 @@
           })
           .join("");
 
-        const additionalJobs =
-          dayJobs.length > MAX_JOBS_PER_DAY
-            ? `
-              <div class="more-jobs">
-                +${dayJobs.length - MAX_JOBS_PER_DAY} more
-              </div>
-            `
-            : "";
-
-        return `
-          <div class="schedule-day ${dayKey === todayKey ? "today" : ""}">
-            <div class="day-heading">
-              <span class="day-name">
-                ${day.toLocaleDateString("en-US", {
-                  weekday: "short"
-                })}
-              </span>
-
-              <span class="day-date">
-                ${formatShortDate(day)}
-              </span>
-            </div>
-
-            <div class="day-jobs">
-              ${
-                jobCards ||
-                `<div class="empty-state">No jobs</div>`
-              }
-
-              ${additionalJobs}
-            </div>
-          </div>
-        `;
+        const roll = fieldRolls[dayIndex];
+        setMarkup(roll.viewport.firstElementChild, jobCards || '<div class="empty-state">No jobs</div>');
+        roll.measure();
       }
-    ).join("");
+    );
   }
 
   function loadWeeklyJobs() {
@@ -523,6 +597,7 @@
 
     if (user.id !== activeUserId) {
       if (activeUserId !== undefined) {
+        showLabView(0);
         renderWorkOrders([]);
         renderFieldSchedule({ jobs: [], clients: [], jobTypes: [], sites: [], employees: [] });
         byId("last-sync").textContent = "Waiting for data";
@@ -546,6 +621,10 @@
     const workOrders = Array.isArray(parsedValue) ? parsedValue : parsedValue?.workOrders;
     renderWorkOrders(Array.isArray(workOrders) ? workOrders : []);
     renderFieldSchedule({ jobs, clients, jobTypes, sites, employees });
+    if (!rolling) {
+      rolling = true;
+      requestAnimationFrame(advanceDashboard);
+    }
 
     byId("sync-status").textContent = "Connected";
     byId("sync-dot").className = "connected";
@@ -555,6 +634,14 @@
       second: "2-digit"
     })}`;
   }
+
+  fitDashboard();
+  window.addEventListener("resize", fitDashboard);
+  document.addEventListener("visibilitychange", () => { lastFrameTime = null; });
+  document.fonts?.ready.then(() => {
+    labViews[activeLabView].roll.measure();
+    fieldRolls.forEach((roll) => roll.measure());
+  });
 
   updateClock();
   setInterval(updateClock, 1000);
