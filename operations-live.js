@@ -6,7 +6,11 @@
   const MAX_WIP_ROWS = 11;
   const MAX_JOBS_PER_DAY = 5;
   const JOB_TYPE_COLORS = ["#fb8d85", "#66d9aa", "#c6a1f7", "#f2c668", "#6bb9f5", "#f292ca"];
-  const TECHNICIAN_COLORS = ["#27676b", "#8a4a18", "#654795", "#2b5386", "#8b3d58", "#3d6441"];
+  const TECHNICIAN_COLORS = [
+    "#176f73", "#963e25", "#7044a0", "#235da3",
+    "#92702a", "#a52e62", "#34713c", "#4a51a8",
+    "#6f4334", "#8a376f", "#3f6961", "#48557a"
+  ];
 
   const byId = (id) => document.getElementById(id);
 
@@ -270,13 +274,41 @@
     return palette[hash % palette.length];
   }
 
+  function getTechnicianColors(assignments) {
+    const technicianIds = new Set(
+      assignments.map((assignment) => assignment.resource_id).filter(Boolean)
+    );
+    const available = new Set(TECHNICIAN_COLORS);
+    const colors = new Map();
+    const remainingIds = [];
+
+    // Reserve each preferred color before filling in collisions.
+    for (const id of Array.from(technicianIds).sort()) {
+      const preferred = getPaletteColor(id, TECHNICIAN_COLORS);
+      if (available.delete(preferred)) {
+        colors.set(id, preferred);
+      } else {
+        remainingIds.push(id);
+      }
+    }
+
+    const unusedColors = available.values();
+    for (const [index, id] of remainingIds.entries()) {
+      const hue = (index * 137.508) % 360;
+      const color = unusedColors.next().value || `hsl(${hue} 72% 26%)`;
+      colors.set(id, color);
+    }
+
+    return colors;
+  }
+
   function renderTechnician(technician) {
     const [first, ...rest] = technician.name.trim().split(/\s+/);
     const initials = [first, rest.at(-1) || ""]
       .map((part) => part.match(/[\p{L}\p{N}]/u)?.[0] || "")
       .join("")
       .toLocaleUpperCase();
-    const color = getPaletteColor(technician.id || technician.name, TECHNICIAN_COLORS);
+    const color = technician.color || "#44576d";
 
     return `
       <div class="job-technician">
@@ -335,12 +367,12 @@
     );
 
     const technicianAssignments = new Map();
+    const assignments = data.assignments.filter(
+      (assignment) => assignment.assignment_type === "Technician"
+    );
+    const technicianColors = getTechnicianColors(assignments);
 
-    data.assignments
-      .filter(
-        (assignment) =>
-          assignment.assignment_type === "Technician"
-      )
+    assignments
       .forEach((assignment) => {
         if (!technicianAssignments.has(assignment.job_id)) {
           technicianAssignments.set(assignment.job_id, []);
@@ -349,8 +381,8 @@
         technicianAssignments
           .get(assignment.job_id)
           .push({
-            id: assignment.resource_id,
-            name: employees.get(assignment.resource_id) || ""
+            name: employees.get(assignment.resource_id) || "",
+            color: technicianColors.get(assignment.resource_id)
           });
       });
 
@@ -381,7 +413,7 @@
       return date && localDateKey(date) === todayKey;
     }).length;
 
-    byId("schedule-grid").innerHTML = Array.from(
+    const days = Array.from(
       { length: 7 },
       (_, dayIndex) => {
         const day = addDays(weekStart, dayIndex);
@@ -393,6 +425,17 @@
           return jobDate && localDateKey(jobDate) === dayKey;
         });
 
+        return { day, dayKey, dayJobs };
+      }
+    ).filter(({ day, dayJobs }) => {
+      const weekday = day.getDay();
+      return dayJobs.length > 0 || (weekday > 0 && weekday < 6);
+    });
+
+    const scheduleGrid = byId("schedule-grid");
+    scheduleGrid.style.setProperty("--schedule-days", days.length);
+    scheduleGrid.innerHTML = days.map(
+      ({ day, dayKey, dayJobs }) => {
         const jobCards = dayJobs
           .slice(0, MAX_JOBS_PER_DAY)
           .map((job) => {
