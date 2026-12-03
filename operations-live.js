@@ -52,7 +52,7 @@
     const date = new Date();
 
     date.setHours(0, 0, 0, 0);
-    date.setDate(date.getDate() - ((date.getDay() + 6) % 7));
+    date.setDate(date.getDate() - date.getDay());
 
     return date;
   }
