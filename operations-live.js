@@ -4,6 +4,7 @@
   const WIP_STORAGE_KEY = "lab-wip-workorders";
   const LAB_VIEW_DURATION_MS = 20_000;
   const FIELD_VIEW_DURATION_MS = 30_000;
+  const VIEW_FADE_MS = 250;
   const SCROLL_TOP_PAUSE_MS = 3_000;
   const SCROLL_BOTTOM_PAUSE_MS = 4_000;
   const SCROLL_PX_PER_SECOND = 30;
@@ -26,6 +27,7 @@
     { panel: byId("subcontract-panel"), roll: createRollingList(byId("subcontract-list")) }
   ];
   const labSwitchTime = byId("lab-switch-time");
+  const fieldPanel = byId("field-panel");
   const fieldViews = [
     { grid: byId("schedule-grid"), title: "This Week’s Field Schedule", rolls: [], range: "" },
     { grid: byId("next-schedule-grid"), title: "Next Week’s Field Schedule", rolls: [], range: "" }
@@ -121,6 +123,14 @@
     byId("field-week-range").textContent = view.range;
   }
 
+  function fadeView(panel, elapsed, duration) {
+    const visibility = Math.min(elapsed, duration - elapsed) / VIEW_FADE_MS;
+    const opacity = visibility < 1 ? visibility.toFixed(3) : "";
+    if (panel.style.getPropertyValue("--view-opacity") !== opacity) {
+      panel.style.setProperty("--view-opacity", opacity);
+    }
+  }
+
   function advanceDashboard(timestamp) {
     const delta = lastFrameTime === null ? 0 : timestamp - lastFrameTime;
     lastFrameTime = timestamp;
@@ -129,6 +139,7 @@
     if (labViewElapsed >= LAB_VIEW_DURATION_MS) {
       showLabView((activeLabView + 1) % labViews.length);
     }
+    fadeView(labViews[activeLabView].panel, labViewElapsed, LAB_VIEW_DURATION_MS);
     const seconds = Math.ceil((LAB_VIEW_DURATION_MS - labViewElapsed) / 1000);
     const switchLabel = `Lab view switches in ${seconds}s`;
     if (labSwitchTime.textContent !== switchLabel) labSwitchTime.textContent = switchLabel;
@@ -137,6 +148,7 @@
     if (fieldViewElapsed >= FIELD_VIEW_DURATION_MS) {
       showFieldView((activeFieldView + 1) % fieldViews.length);
     }
+    fadeView(fieldPanel, fieldViewElapsed, FIELD_VIEW_DURATION_MS);
     requestAnimationFrame(advanceDashboard);
   }
 
