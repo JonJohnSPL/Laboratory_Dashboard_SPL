@@ -3,6 +3,7 @@
 
   const WIP_STORAGE_KEY = "lab-wip-workorders";
   const LAB_VIEW_DURATION_MS = 20_000;
+  const FIELD_VIEW_DURATION_MS = 30_000;
   const SCROLL_TOP_PAUSE_MS = 3_000;
   const SCROLL_BOTTOM_PAUSE_MS = 4_000;
   const SCROLL_PX_PER_SECOND = 30;
@@ -25,10 +26,15 @@
     { panel: byId("subcontract-panel"), roll: createRollingList(byId("subcontract-list")) }
   ];
   const labSwitchTime = byId("lab-switch-time");
+  const fieldViews = [
+    { grid: byId("schedule-grid"), title: "This Week’s Field Schedule", rolls: [], range: "" },
+    { grid: byId("next-schedule-grid"), title: "Next Week’s Field Schedule", rolls: [], range: "" }
+  ];
   let activeUserId;
   let activeLabView = 0;
   let labViewElapsed = 0;
-  let fieldRolls = [];
+  let activeFieldView = 0;
+  let fieldViewElapsed = 0;
   let lastFrameTime = null;
   let rolling = false;
 
@@ -96,6 +102,25 @@
     roll.advance(0);
   }
 
+  function showFieldView(index) {
+    fieldViews[activeFieldView].grid.hidden = true;
+    activeFieldView = index;
+    fieldViewElapsed = 0;
+    const view = fieldViews[index];
+    view.grid.hidden = false;
+    updateFieldHeading();
+    for (const roll of view.rolls) {
+      roll.measure();
+      roll.advance(0);
+    }
+  }
+
+  function updateFieldHeading() {
+    const view = fieldViews[activeFieldView];
+    byId("field-heading").textContent = view.title;
+    byId("field-week-range").textContent = view.range;
+  }
+
   function advanceDashboard(timestamp) {
     const delta = lastFrameTime === null ? 0 : timestamp - lastFrameTime;
     lastFrameTime = timestamp;
@@ -107,7 +132,11 @@
     const seconds = Math.ceil((LAB_VIEW_DURATION_MS - labViewElapsed) / 1000);
     const switchLabel = `Lab view switches in ${seconds}s`;
     if (labSwitchTime.textContent !== switchLabel) labSwitchTime.textContent = switchLabel;
-    fieldRolls.forEach((roll) => roll.advance(delta));
+    fieldViews[activeFieldView].rolls.forEach((roll) => roll.advance(delta));
+    fieldViewElapsed += delta;
+    if (fieldViewElapsed >= FIELD_VIEW_DURATION_MS) {
+      showFieldView((activeFieldView + 1) % fieldViews.length);
+    }
     requestAnimationFrame(advanceDashboard);
   }
 
@@ -186,47 +215,66 @@
     });
   }
 
-  function getLegacyTestCount(workOrder) {
-    if (workOrder.counts && typeof workOrder.counts === "object") {
-      return Object.values(workOrder.counts).reduce(
-        (total, value) => total + (Number(value) || 0),
-        0
-      );
+  function summarizeTests(rows) {
+    const samples = new Set();
+    const quantities = new Map();
+    for (const { sampleId, code } of rows) {
+      if (sampleId) samples.add(sampleId);
+      const label = String(code || "").trim().toUpperCase() || "Code unavailable";
+      quantities.set(label, (quantities.get(label) || 0) + 1);
     }
-
-    return (
-      (Number(workOrder.gas) || 0) +
-      (Number(workOrder.liq) || 0)
-    );
+    return { sampleCount: samples.size || null, quantities };
   }
 
   function getWorkOrderTestBreakdown(workOrder) {
     const rows = Array.isArray(workOrder.testRows) && workOrder.testRows.length
-      ? workOrder.testRows.map((row, index) => ({ row, rowKey: buildTestRowKey(row, index) }))
+      ? workOrder.testRows.map((row, index) => ({
+        rowKey: buildTestRowKey(row, index),
+        sampleId: String(row?.sampleId || "").trim(),
+        code: row?.testCode || row?.type || row?.testType,
+        labName: row?.labName,
+        subcontracted: row?.subcontracted
+      }))
       : getLegacyTestRows(workOrder.samples);
-    const rowKeys = new Set(rows.map(({ rowKey }) => rowKey));
+    const rowKeys = new Map(rows.map((row) => [row.rowKey, row]));
     const outsideTests = new Map();
     const assignments = Array.isArray(workOrder.subcontractedTests) ? workOrder.subcontractedTests : [];
 
     for (const item of assignments) {
       const assignment = getAssignmentIdentity(item);
-      if (assignment && (rowKeys.has(assignment.rowKey) || item.testType || item.testCode || item.type)) {
-        outsideTests.set(assignment.rowKey, assignment.labName);
+      if (!assignment) continue;
+      const row = rowKeys.get(assignment.rowKey);
+      const code = row?.code || item.testCode || item.testType || item.type;
+      if (row || code) {
+        outsideTests.set(assignment.rowKey, {
+          sampleId: row?.sampleId || String(item.sampleId || "").trim(),
+          code,
+          labName: assignment.labName
+        });
       }
     }
 
-    for (const { row, rowKey } of rows) {
-      if (row?.subcontracted && !outsideTests.has(rowKey)) {
-        outsideTests.set(rowKey, row.labName || "");
+    for (const row of rows) {
+      if (row.subcontracted && !outsideTests.has(row.rowKey)) {
+        outsideTests.set(row.rowKey, row);
       }
     }
 
-    const labs = [...new Set([...outsideTests.values()].filter(Boolean))];
+    const outsideRows = [...outsideTests.values()];
+    const inHouseRows = rows.filter(({ rowKey }) => !outsideTests.has(rowKey));
+    const inHouse = summarizeTests(inHouseRows);
+    if (!rows.length) {
+      const counts = workOrder.counts ?? { GAS: workOrder.gas, LIQ: workOrder.liq, GC: workOrder.gc };
+      inHouse.quantities = new Map(Object.entries(counts)
+        .filter(([, count]) => Number(count) > 0)
+        .map(([code, count]) => [code, Number(count)]));
+      inHouse.sampleCount = workOrder.samples?.length || null;
+    }
+
+    const labs = [...new Set(outsideRows.map(({ labName }) => labName).filter(Boolean))];
     return {
-      inHouseCount: rows.length
-        ? rows.filter(({ rowKey }) => !outsideTests.has(rowKey)).length
-        : getLegacyTestCount(workOrder),
-      outsideCount: outsideTests.size,
+      inHouse,
+      outside: summarizeTests(outsideRows),
       outsideLab: labs.join(", ") || "Unassigned Lab"
     };
   }
@@ -265,61 +313,63 @@
   function renderWorkOrders(workOrders) {
     const today = localDateKey(new Date());
     const openWorkOrders = getActiveWorkOrders(workOrders);
+    const labRows = [];
+    const subcontractRows = [];
+    let overdueCount = 0;
+    let dueTodayCount = 0;
 
-    const overdueCount = openWorkOrders.filter(
-      (workOrder) => workOrder.dueDate && workOrder.dueDate < today
-    ).length;
+    for (const workOrder of openWorkOrders) {
+      const dueDate = parseDate(workOrder.dueDate);
+      const dueKey = dueDate ? localDateKey(dueDate) : "";
+      const overdue = dueKey && dueKey < today;
+      const dueToday = dueKey === today;
+      if (overdue) overdueCount++;
+      if (dueToday) dueTodayCount++;
 
-    const dueTodayCount = openWorkOrders.filter(
-      (workOrder) => workOrder.dueDate === today
-    ).length;
+      const { inHouse, outside, outsideLab } = getWorkOrderTestBreakdown(workOrder);
+      const due = { date: dueDate, overdue, today: dueToday };
+      if (inHouse.quantities.size || !outside.quantities.size) {
+        labRows.push(renderWorkOrderRow(workOrder, due, inHouse));
+      }
+      if (outside.quantities.size) {
+        subcontractRows.push(renderWorkOrderRow(workOrder, due, outside, outsideLab));
+      }
+    }
 
     byId("metric-open").textContent = openWorkOrders.length;
     byId("metric-overdue").textContent = overdueCount;
     byId("metric-due").textContent = dueTodayCount;
-
-    const labRows = [];
-    const subcontractRows = [];
-    for (const workOrder of openWorkOrders) {
-      const { inHouseCount, outsideCount, outsideLab } = getWorkOrderTestBreakdown(workOrder);
-      if (inHouseCount || !outsideCount) {
-        labRows.push(renderWorkOrderRow(workOrder, today, inHouseCount));
-      }
-      if (outsideCount) {
-        subcontractRows.push(renderWorkOrderRow(workOrder, today, outsideCount, outsideLab));
-      }
-    }
-
     setMarkup(byId("wip-rows"), labRows.join("") ||
-      '<tr><td colspan="4" class="empty-state">No open in-house laboratory work orders.</td></tr>');
+      '<tr><td colspan="5" class="empty-state">No open in-house laboratory work orders.</td></tr>');
     setMarkup(byId("subcontract-rows"), subcontractRows.join("") ||
-      '<tr><td colspan="5" class="empty-state">No open subcontracted work orders.</td></tr>');
+      '<tr><td colspan="6" class="empty-state">No open subcontracted work orders.</td></tr>');
     labViews[activeLabView].roll.measure();
   }
 
-  function renderWorkOrderRow(workOrder, today, testCount, outsideLab = "") {
-    const dueDate = parseDate(workOrder.dueDate);
-    const overdue = workOrder.dueDate && workOrder.dueDate < today;
-    const priority = String(workOrder.priority || "").toUpperCase();
-    const stage = outsideLab ? "Subcontracted" : String(workOrder.stage || "Running");
-    const urgent = priority === "HIGH" || priority === "URGENT";
-    const pending = outsideLab || stage.toLowerCase().includes("pending");
-    const badgeClass = urgent ? "high" : pending ? "pending" : "";
+  function renderWorkOrderRow(workOrder, due, tests, outsideLab = "") {
+    const priority = String(workOrder.priority || "").trim().toUpperCase();
+    const badgeClass = ["CRITICAL", "URGENT", "HIGH"].includes(priority) ? "high" : priority.toLowerCase();
     const project = workOrder.projectName || workOrder.project || workOrder.notes;
+    const testQuantities = [...tests.quantities]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([code, count]) => `<span class="test-quantity">${escapeHtml(code)} <strong>×${count}</strong></span>`)
+      .join("");
 
     return `
-      <tr class="wip-row">
+      <tr class="wip-row ${due.today ? "due-today" : ""}">
         <td>
           <div class="work-order-title">WO ${escapeHtml(workOrder.number || "—")} · ${escapeHtml(getClientName(workOrder))}</div>
           ${project ? `<div class="work-order-subtitle">${escapeHtml(project)}</div>` : ""}
         </td>
-        ${outsideLab ? `<td class="outside-lab" title="${escapeHtml(outsideLab)}">${escapeHtml(outsideLab)}</td>` : ""}
-        <td class="due-date ${overdue ? "overdue" : ""}">
-          ${dueDate ? escapeHtml(formatShortDate(dueDate)) : "No date"}
-          ${overdue ? '<div class="work-order-subtitle">Overdue</div>' : ""}
+        ${outsideLab ? `<td class="outside-lab">${escapeHtml(outsideLab)}</td>` : ""}
+        <td class="due-date ${due.overdue ? "overdue" : ""}">
+          ${due.date ? escapeHtml(formatShortDate(due.date)) : "No date"}
+          ${due.today ? '<div class="work-order-subtitle">Due today</div>' : ""}
+          ${due.overdue ? '<div class="work-order-subtitle">Overdue</div>' : ""}
         </td>
-        <td class="test-count">${testCount}</td>
-        <td><span class="status-badge ${badgeClass}">${escapeHtml(urgent ? priority : stage)}</span></td>
+        <td class="sample-count">${tests.sampleCount ?? "—"}</td>
+        <td><div class="test-quantities">${testQuantities || "—"}</div></td>
+        <td><span class="priority-badge ${escapeHtml(badgeClass)}">${escapeHtml(priority || "None")}</span></td>
       </tr>
     `;
   }
@@ -408,13 +458,11 @@
     `;
   }
 
-  function renderFieldSchedule(data) {
-    const weekStart = startOfCurrentWeek();
+  function renderFieldSchedule(data, weekStart, view) {
     const weekEnd = addDays(weekStart, 6);
     const todayKey = localDateKey(new Date());
 
-    byId("week-label").textContent =
-      `${formatShortDate(weekStart)} – ${formatShortDate(weekEnd)}`;
+    view.range = `${formatShortDate(weekStart)} – ${formatShortDate(weekEnd)}`;
 
     const clients = new Map(
       data.clients.map((client) => [
@@ -493,13 +541,13 @@
         );
       });
 
-    byId("metric-field").textContent = weeklyJobs.length;
-
-    byId("metric-today").textContent = weeklyJobs.filter((job) => {
-      const date = getFieldJobDate(job);
-
-      return date && localDateKey(date) === todayKey;
-    }).length;
+    if (view === fieldViews[0]) {
+      byId("week-label").textContent = view.range;
+      byId("metric-field").textContent = weeklyJobs.length;
+      byId("metric-today").textContent = weeklyJobs.filter((job) =>
+        localDateKey(getFieldJobDate(job)) === todayKey
+      ).length;
+    }
 
     const days = Array.from(
       { length: 7 },
@@ -520,7 +568,7 @@
       return dayJobs.length > 0 || (weekday > 0 && weekday < 6);
     });
 
-    const scheduleGrid = byId("schedule-grid");
+    const scheduleGrid = view.grid;
     scheduleGrid.style.setProperty("--schedule-days", days.length);
     const daysChanged = setMarkup(scheduleGrid, days.map(({ day, dayKey }) => `
       <div class="schedule-day ${dayKey === todayKey ? "today" : ""}">
@@ -532,7 +580,7 @@
       </div>
     `).join(""));
     if (daysChanged) {
-      fieldRolls = Array.from(scheduleGrid.querySelectorAll(".day-jobs"), (viewport) => createRollingList(viewport));
+      view.rolls = Array.from(scheduleGrid.querySelectorAll(".day-jobs"), (viewport) => createRollingList(viewport));
     }
 
     days.forEach(
@@ -568,16 +616,20 @@
           })
           .join("");
 
-        const roll = fieldRolls[dayIndex];
+        const roll = view.rolls[dayIndex];
         setMarkup(roll.viewport.firstElementChild, jobCards || '<div class="empty-state">No jobs</div>');
-        roll.measure();
+        if (!scheduleGrid.hidden) roll.measure();
       }
     );
   }
 
-  function loadWeeklyJobs() {
-    const start = startOfCurrentWeek();
-    const end = addDays(start, 7);
+  function renderFieldWeeks(data, start) {
+    fieldViews.forEach((view, index) => renderFieldSchedule(data, addDays(start, index * 7), view));
+    updateFieldHeading();
+  }
+
+  function loadFieldJobs(start) {
+    const end = addDays(start, fieldViews.length * 7);
     const scheduled = `and(scheduled_start.gte.${start.toISOString()},scheduled_start.lt.${end.toISOString()})`;
     const requested = `and(scheduled_start.is.null,requested_date.gte.${localDateKey(start)},requested_date.lt.${localDateKey(end)})`;
     const columns = "id,client_id,site_id,job_type,scheduled_start,requested_date,scope_summary,field_job_sites(site_id),field_job_assignments(resource_id)";
@@ -588,13 +640,16 @@
   async function refreshDashboard() {
     const user = window.appAuth.getUser();
     if (!user) return;
+    const weekStart = startOfCurrentWeek();
 
     if (user.id !== activeUserId) {
       if (activeUserId !== undefined) {
         labViews.forEach(({ roll }) => roll.reset());
         showLabView(0);
         renderWorkOrders([]);
-        renderFieldSchedule({ jobs: [], clients: [], jobTypes: [], sites: [], employees: [] });
+        fieldViews.forEach(({ rolls }) => rolls.forEach((roll) => roll.reset()));
+        showFieldView(0);
+        renderFieldWeeks({ jobs: [], clients: [], jobTypes: [], sites: [], employees: [] }, weekStart);
         byId("last-sync").textContent = "Waiting for data";
       }
       activeUserId = user.id;
@@ -604,7 +659,7 @@
 
     const [appState, jobs, clients, jobTypes, sites, employees] = await Promise.all([
       workOrderState.load(),
-      loadWeeklyJobs(),
+      loadFieldJobs(weekStart),
       directory.get("/rest/v1/field_clients?select=id,client_name", DIRECTORY_TTL_MS),
       directory.get("/rest/v1/field_job_types?select=job_type_key,job_type_name,job_type_color", DIRECTORY_TTL_MS),
       directory.get("/rest/v1/field_sites?select=id,site_name", DIRECTORY_TTL_MS),
@@ -615,7 +670,7 @@
     const parsedValue = JSON.parse(appState.get(WIP_STORAGE_KEY)?.storage_value || "[]");
     const workOrders = Array.isArray(parsedValue) ? parsedValue : parsedValue?.workOrders;
     renderWorkOrders(Array.isArray(workOrders) ? workOrders : []);
-    renderFieldSchedule({ jobs, clients, jobTypes, sites, employees });
+    renderFieldWeeks({ jobs, clients, jobTypes, sites, employees }, weekStart);
     if (!rolling) {
       rolling = true;
       requestAnimationFrame(advanceDashboard);
@@ -635,7 +690,7 @@
   document.addEventListener("visibilitychange", () => { lastFrameTime = null; });
   document.fonts?.ready.then(() => {
     labViews[activeLabView].roll.measure();
-    fieldRolls.forEach((roll) => roll.measure());
+    fieldViews[activeFieldView].rolls.forEach((roll) => roll.measure());
   });
 
   updateClock();
