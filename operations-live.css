@@ -30,9 +30,8 @@ body {
   position: absolute;
   top: 50%;
   left: 50%;
-  /* Fitting a 1280 × 720 canvas makes the original 1600 × 900 layout's UI 25% larger. */
-  width: 1280px;
-  height: 720px;
+  width: 1600px;
+  height: 900px;
   transform: translate(-50%, -50%) scale(var(--dashboard-scale, 1));
   display: flex;
   flex-direction: column;
@@ -258,12 +257,7 @@ main {
 
 .wip-table th,
 .wip-table td {
-  padding-inline: 10px;
-}
-
-.wip-table th:first-child,
-.wip-table td:first-child {
-  padding-left: 16px;
+  padding-inline: 16px;
 }
 
 .wip-table th {
@@ -280,19 +274,19 @@ main {
 }
 
 .wip-due {
-  width: 78px;
+  width: 95px;
 }
 
 .wip-tests {
-  width: 56px;
+  width: 72px;
 }
 
 .wip-status {
-  width: 120px;
+  width: 132px;
 }
 
 .wip-lab {
-  width: 140px;
+  width: 175px;
 }
 
 .wip-row td {
@@ -312,9 +306,11 @@ main {
 }
 
 .work-order-title {
+  overflow: hidden;
   font-size: 16px;
   font-weight: 700;
-  overflow-wrap: anywhere;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .work-order-subtitle {
@@ -385,10 +381,13 @@ main {
 }
 
 .day-heading {
-  display: grid;
+  display: flex;
   flex: none;
-  gap: 2px;
-  padding: 8px 4px;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+  gap: 2px 5px;
+  padding: 11px 8px;
   border-bottom: 1px solid var(--border);
   background: var(--panel-light);
   text-align: center;
@@ -417,13 +416,13 @@ main {
   display: flex;
   flex-direction: column;
   gap: 7px;
-  padding: 6px 4px;
+  padding: 8px;
 }
 
 .field-job {
   display: grid;
   gap: 3px;
-  padding: 7px 5px;
+  padding: 8px;
   border-left: 3px solid var(--job-color);
   border-radius: 7px;
   background: #14263b;
@@ -442,10 +441,22 @@ main {
 }
 
 .job-type {
+  display: grid;
+  grid-template-columns: 7px minmax(0, 1fr);
+  gap: 5px;
   color: var(--text);
   color: color-mix(in srgb, var(--job-color) 50%, white);
   font-size: 12px;
   font-weight: 700;
+}
+
+.job-type::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  margin-top: 4px;
+  border-radius: 50%;
+  background: var(--job-color);
 }
 
 .job-title {
