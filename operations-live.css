@@ -411,6 +411,11 @@ main {
   background: rgba(62, 213, 232, 0.045);
 }
 
+.schedule-day.past .day-heading,
+.schedule-day.past .day-jobs {
+  opacity: 0.6;
+}
+
 .day-heading {
   display: flex;
   flex: none;
