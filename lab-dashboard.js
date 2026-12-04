@@ -99,22 +99,19 @@ return { id:String(src?.id || `lab-${normalizeAliasToken(name).toLowerCase() || 
 }
 function setSubcontractLabs(list){ subcontractLabs = (Array.isArray(list) ? list : []).map(normalizeSubcontractLab).filter(Boolean).sort((a,b)=>a.name.localeCompare(b.name)); }
 function getSubcontractLabName(labId, fallback = ''){ const lab = subcontractLabs.find(item => item.id === labId); return lab?.name || String(fallback || '').trim() || 'Unassigned Lab'; }
-function buildTestRowKey(row, rowIndex = 0){ const id = String(row?.id || '').trim(); if(id) return id; const sampleId = String(row?.sampleId || `UNASSIGNED-${rowIndex + 1}`).trim(); const code = String(row?.testCode || row?.type || '').trim(); return `${sampleId}::${code}::${rowIndex}`; }
+const { buildTestRowKey, getLegacyTestRows, getAssignmentIdentity } = window.LabWipSubcontracts;
 function normalizeSubcontractedTests(list){ return (Array.isArray(list) ? list : []).map(item => {
-const rowKey = String(item?.rowKey || item?.rowId || item?.id || '').trim();
-const labName = String(item?.labName || '').trim();
-const labId = String(item?.labId || '').trim();
-if(!rowKey || (!labId && !labName)) return null;
-return { id:String(item?.id || `sub-${rowKey}`), rowKey, labId, labName, sampleId:String(item?.sampleId || ''), testType:normalizeTestCode(item?.testType || item?.type || item?.testCode) || String(item?.testType || ''), testCode:String(item?.testCode || ''), subcontractedAt:String(item?.subcontractedAt || item?.createdAt || todayISO()) };
+const identity = getAssignmentIdentity(item);
+if(!identity) return null;
+return { id:String(item?.id || `sub-${identity.rowKey}`), ...identity, sampleId:String(item?.sampleId || ''), testType:normalizeTestCode(item?.testType || item?.type || item?.testCode) || String(item?.testType || ''), testCode:String(item?.testCode || ''), subcontractedAt:String(item?.subcontractedAt || item?.createdAt || todayISO()) };
 }).filter(Boolean);
 }
 function getAllTestRowsForWO(w){ const testRows = Array.isArray(w?.testRows) ? w.testRows : [];
 if(testRows.length){ return testRows.map((row, rowIndex) => ({ ...row, rowKey:buildTestRowKey(row, rowIndex), rowIndex, type:getCanonicalTestTypeForRow(row), testType:getCanonicalTestTypeForRow(row), sampleId:String(row?.sampleId || `UNASSIGNED-${rowIndex + 1}`) })); }
-const samples = Array.isArray(w?.samples) ? w.samples : [];
-if(samples.length){ const rows = [];
-samples.forEach((sample, sampleIndex) => { const codes = Array.isArray(sample?.testCodes) ? sample.testCodes : []; codes.forEach((code, codeIndex) => { const rowIndex = (sampleIndex * 1000) + codeIndex; const testType = normalizeTestCode(code); rows.push({ id:'', rowKey:buildTestRowKey({ sampleId:sample?.sampleId || `UNASSIGNED-${sampleIndex + 1}`, testCode:code }, rowIndex), rowIndex, type:testType, testType, testCode:code || '', sampleId:String(sample?.sampleId || `UNASSIGNED-${sampleIndex + 1}`), cylinderNumber:String(sample?.cylinderNumber || ''), matrix:String(sample?.matrix || ''), hydrocarbon:normalizeHydrocarbonCode(sample?.hydrocarbon), containerType:String(sample?.containerType || ''), received:String(sample?.received || ''), logDate:String(sample?.logDate || ''), dueDate:String(sample?.dueDate || w?.dueDate || '') }); }); });
-return rows; }
-return [];
+return getLegacyTestRows(w?.samples).map(({ sample, sampleId, code, rowIndex, rowKey }) => {
+const testType = normalizeTestCode(code);
+return { id:'', rowKey, rowIndex, type:testType, testType, testCode:code || '', sampleId, cylinderNumber:String(sample?.cylinderNumber || ''), matrix:String(sample?.matrix || ''), hydrocarbon:normalizeHydrocarbonCode(sample?.hydrocarbon), containerType:String(sample?.containerType || ''), received:String(sample?.received || ''), logDate:String(sample?.logDate || ''), dueDate:String(sample?.dueDate || w?.dueDate || '') };
+});
 }
 function getSubcontractMap(w){ return new Map(normalizeSubcontractedTests(w?.subcontractedTests).map(item => [item.rowKey, item])); }
 function getActiveTestRowsForWO(w){ const subMap = getSubcontractMap(w); return getAllTestRowsForWO(w).filter(row => !subMap.has(row.rowKey)); }

@@ -14,117 +14,154 @@
     rel="stylesheet"
   >
 
-  <link rel="stylesheet" href="operations-live.css?v=egress-1">
+  <link rel="stylesheet" href="operations-live.css?v=tv-2">
 </head>
 
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <img src="assets/spl-logo.svg" alt="SPL">
+  <div class="tv-dashboard" id="tv-dashboard">
+    <header class="topbar">
+      <div class="brand">
+        <img src="assets/spl-logo.svg" alt="SPL">
 
-      <div>
-        <h1>Operations Live</h1>
-        <p>Pittsburgh Laboratory</p>
+        <div>
+          <h1>Operations Live</h1>
+          <p>Pittsburgh Laboratory</p>
+        </div>
       </div>
-    </div>
 
-    <div class="live-label">
-      <span class="live-dot"></span>
-      <span>Live Operations</span>
-      <span class="divider"></span>
-      <span id="week-label">This week</span>
-    </div>
+      <div class="live-label">
+        <span class="live-dot"></span>
+        <span>Live Operations</span>
+        <span class="divider"></span>
+        <span id="week-label">This week</span>
+      </div>
 
-    <div class="clock">
-      <strong id="clock">--:--</strong>
-      <span id="date-label">Loading…</span>
-    </div>
-  </header>
+      <div class="clock">
+        <strong id="clock">--:--</strong>
+        <span id="date-label">Loading…</span>
+      </div>
+    </header>
 
-  <main>
-    <section class="metrics" aria-label="Operations summary">
-      <article>
-        <span>Open WIP</span>
-        <strong id="metric-open">—</strong>
-        <small>active work orders</small>
-      </article>
+    <main>
+      <section class="metrics" aria-label="Operations summary">
+        <article>
+          <span>Open WIP</span>
+          <strong id="metric-open">—</strong>
+          <small>active work orders</small>
+        </article>
 
-      <article class="metric-danger">
-        <span>Overdue</span>
-        <strong id="metric-overdue">—</strong>
-        <small>requires attention</small>
-      </article>
+        <article class="metric-danger">
+          <span>Overdue</span>
+          <strong id="metric-overdue">—</strong>
+          <small>requires attention</small>
+        </article>
 
-      <article class="metric-warning">
-        <span>Due Today</span>
-        <strong id="metric-due">—</strong>
-        <small>work orders</small>
-      </article>
+        <article class="metric-warning">
+          <span>Due Today</span>
+          <strong id="metric-due">—</strong>
+          <small>work orders</small>
+        </article>
 
-      <article class="metric-blue">
-        <span>Field Jobs</span>
-        <strong id="metric-field">—</strong>
-        <small>scheduled this week</small>
-      </article>
+        <article class="metric-blue">
+          <span>Field Jobs</span>
+          <strong id="metric-field">—</strong>
+          <small>scheduled this week</small>
+        </article>
 
-      <article class="metric-green">
-        <span>Today</span>
-        <strong id="metric-today">—</strong>
-        <small>field visits</small>
-      </article>
-    </section>
-
-    <div class="dashboard-grid">
-      <section class="panel">
-        <div class="panel-heading">
-          <div>
-            <span class="eyebrow">Laboratory</span>
-            <h2>Current Lab WIP</h2>
-          </div>
-
-          <span class="panel-note">Sorted by due date</span>
-        </div>
-
-        <div class="wip-columns">
-          <span>Work order / client</span>
-          <span>Due</span>
-          <span>Tests</span>
-          <span>Status</span>
-        </div>
-
-        <div id="wip-list" class="wip-list">
-          <div class="empty-state">Loading work orders…</div>
-        </div>
+        <article class="metric-green">
+          <span>Today</span>
+          <strong id="metric-today">—</strong>
+          <small>field visits</small>
+        </article>
       </section>
 
-      <section class="panel">
-        <div class="panel-heading">
-          <div>
-            <span class="eyebrow">Field Operations</span>
-            <h2>Weekly Field Schedule</h2>
+      <div class="dashboard-grid">
+        <section id="wip-panel" class="panel" aria-labelledby="wip-heading">
+          <div class="panel-heading">
+            <div>
+              <span class="eyebrow">Laboratory</span>
+              <h2 id="wip-heading">Current Lab WIP</h2>
+            </div>
+
+            <span class="panel-note">Sorted by due date</span>
           </div>
-        </div>
 
-        <div id="schedule-grid" class="schedule-grid">
-          <div class="empty-state">Loading field schedule…</div>
-        </div>
-      </section>
-    </div>
-  </main>
+          <div id="wip-list" class="wip-list">
+            <table class="wip-table" aria-labelledby="wip-heading">
+              <thead>
+                <tr>
+                  <th scope="col">Work order / client</th>
+                  <th scope="col" class="wip-due">Due</th>
+                  <th scope="col" class="wip-tests">Tests</th>
+                  <th scope="col" class="wip-status">Status</th>
+                </tr>
+              </thead>
+              <tbody id="wip-rows">
+                <tr><td colspan="4" class="empty-state">Loading work orders…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
-  <footer>
-    <span class="connection-state">
-      <i id="sync-dot"></i>
-      <strong id="sync-status" role="status">Connecting…</strong>
-    </span>
+        <section id="subcontract-panel" class="panel" aria-labelledby="subcontract-heading" hidden>
+          <div class="panel-heading">
+            <div>
+              <span class="eyebrow">Laboratory</span>
+              <h2 id="subcontract-heading">Subcontracted Work Orders</h2>
+            </div>
 
-    <span id="last-sync">Waiting for data</span>
-    <button id="refresh-data" class="refresh-data" type="button">Refresh data</button>
-  </footer>
+            <span class="panel-note">Sorted by due date</span>
+          </div>
+
+          <div id="subcontract-list" class="wip-list">
+            <table class="wip-table" aria-labelledby="subcontract-heading">
+              <thead>
+                <tr>
+                  <th scope="col">Work order / client</th>
+                  <th scope="col" class="wip-lab">Outside lab</th>
+                  <th scope="col" class="wip-due">Due</th>
+                  <th scope="col" class="wip-tests">Tests</th>
+                  <th scope="col" class="wip-status">Status</th>
+                </tr>
+              </thead>
+              <tbody id="subcontract-rows">
+                <tr><td colspan="5" class="empty-state">Loading work orders…</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-heading">
+            <div>
+              <span class="eyebrow">Field Operations</span>
+              <h2>Weekly Field Schedule</h2>
+            </div>
+          </div>
+
+          <div id="schedule-grid" class="schedule-grid">
+            <div class="empty-state">Loading field schedule…</div>
+          </div>
+        </section>
+      </div>
+    </main>
+
+    <footer>
+      <span class="connection-state">
+        <i id="sync-dot"></i>
+        <strong id="sync-status" role="status">Connecting…</strong>
+      </span>
+
+      <span id="lab-switch-time"></span>
+      <span id="last-sync">Waiting for data</span>
+      <button id="refresh-data" class="refresh-data" type="button">Refresh data</button>
+    </footer>
+  </div>
 
   <script src="app-config.js"></script>
   <script src="cloud-auth.js?v=egress-1"></script>
   <script src="dashboard-data.js?v=egress-1"></script>
-  <script src="operations-live.js?v=egress-1"></script>
+  <script src="lab-wip-subcontracts.js"></script>
+  <script src="operations-live.js?v=tv-2"></script>
 </body>
 </html>
