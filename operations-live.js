@@ -2,10 +2,9 @@
   "use strict";
 
   const WIP_STORAGE_KEY = "lab-wip-workorders";
-  const LAB_MIN_VIEW_MS = 20_000;
+  const LAB_VIEW_DURATION_MS = 20_000;
   const SCROLL_TOP_PAUSE_MS = 3_000;
   const SCROLL_BOTTOM_PAUSE_MS = 4_000;
-  const LAB_RESET_PAUSE_MS = 2_000;
   const SCROLL_PX_PER_SECOND = 30;
   const JOB_TYPE_COLORS = ["#fb8d85", "#66d9aa", "#c6a1f7", "#f2c668", "#6bb9f5", "#f292ca"];
   const TECHNICIAN_COLORS = [
@@ -22,11 +21,13 @@
   const workOrderState = createAppStateReader([WIP_STORAGE_KEY]);
   const renderedMarkup = new WeakMap();
   const labViews = [
-    { panel: byId("wip-panel"), roll: createRollingList(byId("wip-list"), LAB_MIN_VIEW_MS, LAB_RESET_PAUSE_MS) },
-    { panel: byId("subcontract-panel"), roll: createRollingList(byId("subcontract-list"), LAB_MIN_VIEW_MS, LAB_RESET_PAUSE_MS) }
+    { panel: byId("wip-panel"), roll: createRollingList(byId("wip-list")) },
+    { panel: byId("subcontract-panel"), roll: createRollingList(byId("subcontract-list")) }
   ];
+  const labSwitchTime = byId("lab-switch-time");
   let activeUserId;
   let activeLabView = 0;
+  let labViewElapsed = 0;
   let fieldRolls = [];
   let lastFrameTime = null;
   let rolling = false;
@@ -45,11 +46,10 @@
     return true;
   }
 
-  function createRollingList(viewport, minimumDuration = 0, resetPause = 0) {
+  function createRollingList(viewport) {
     let distance = 0;
     let elapsed = 0;
     let position = 0;
-    let finishAt = null;
 
     function moveTo(top) {
       if (top !== position) viewport.scrollTop = position = top;
@@ -57,7 +57,6 @@
 
     function reset() {
       elapsed = 0;
-      finishAt = null;
       moveTo(0);
     }
 
@@ -69,50 +68,45 @@
       },
       reset,
       advance(delta) {
-        if (!distance && !minimumDuration) {
+        if (!distance) {
           reset();
-          return false;
+          return;
         }
 
         elapsed += delta;
-        if (finishAt === null) {
-          const rollEnd = SCROLL_TOP_PAUSE_MS + distance * 1000 / SCROLL_PX_PER_SECOND;
-          if (distance && elapsed < rollEnd + SCROLL_BOTTOM_PAUSE_MS) {
-            const scroll = Math.round((elapsed - SCROLL_TOP_PAUSE_MS) * SCROLL_PX_PER_SECOND / 1000);
-            moveTo(Math.min(distance, Math.max(0, scroll)));
-            return false;
-          }
-
-          moveTo(0);
-          if (!distance) {
-            // A list that gains overflow during its dwell can still complete a pass.
-            if (elapsed < minimumDuration) return false;
-          }
-          finishAt = distance ? Math.max(minimumDuration, elapsed + resetPause) : elapsed;
+        const rollEnd = SCROLL_TOP_PAUSE_MS + distance * 1000 / SCROLL_PX_PER_SECOND;
+        if (elapsed >= rollEnd + SCROLL_BOTTOM_PAUSE_MS) {
+          reset();
+          return;
         }
-        if (elapsed < finishAt) return false;
 
-        reset();
-        return true;
+        const scroll = Math.round((elapsed - SCROLL_TOP_PAUSE_MS) * SCROLL_PX_PER_SECOND / 1000);
+        moveTo(Math.min(distance, Math.max(0, scroll)));
       }
     };
   }
 
   function showLabView(index) {
-    labViews[activeLabView].roll.reset();
     labViews[activeLabView].panel.hidden = true;
     activeLabView = index;
-    labViews[activeLabView].panel.hidden = false;
-    labViews[activeLabView].roll.measure();
-    labViews[activeLabView].roll.reset();
+    labViewElapsed = 0;
+    const { panel, roll } = labViews[activeLabView];
+    panel.hidden = false;
+    roll.measure();
+    roll.advance(0);
   }
 
   function advanceDashboard(timestamp) {
     const delta = lastFrameTime === null ? 0 : timestamp - lastFrameTime;
     lastFrameTime = timestamp;
-    if (labViews[activeLabView].roll.advance(delta)) {
+    labViews[activeLabView].roll.advance(delta);
+    labViewElapsed += delta;
+    if (labViewElapsed >= LAB_VIEW_DURATION_MS) {
       showLabView((activeLabView + 1) % labViews.length);
     }
+    const seconds = Math.ceil((LAB_VIEW_DURATION_MS - labViewElapsed) / 1000);
+    const switchLabel = `Lab view switches in ${seconds}s`;
+    if (labSwitchTime.textContent !== switchLabel) labSwitchTime.textContent = switchLabel;
     fieldRolls.forEach((roll) => roll.advance(delta));
     requestAnimationFrame(advanceDashboard);
   }
@@ -597,6 +591,7 @@
 
     if (user.id !== activeUserId) {
       if (activeUserId !== undefined) {
+        labViews.forEach(({ roll }) => roll.reset());
         showLabView(0);
         renderWorkOrders([]);
         renderFieldSchedule({ jobs: [], clients: [], jobTypes: [], sites: [], employees: [] });
