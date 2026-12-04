@@ -14,7 +14,7 @@
     rel="stylesheet"
   >
 
-  <link rel="stylesheet" href="operations-live.css?v=tv-3">
+  <link rel="stylesheet" href="operations-live.css?v=tv-4">
 </head>
 
 <body>
@@ -92,12 +92,13 @@
                 <tr>
                   <th scope="col">Work order / client</th>
                   <th scope="col" class="wip-due">Due</th>
-                  <th scope="col" class="wip-tests">Tests</th>
-                  <th scope="col" class="wip-status">Status</th>
+                  <th scope="col" class="wip-samples">Samples</th>
+                  <th scope="col" class="wip-tests">Test code × quantity</th>
+                  <th scope="col" class="wip-priority">Priority</th>
                 </tr>
               </thead>
               <tbody id="wip-rows">
-                <tr><td colspan="4" class="empty-state">Loading work orders…</td></tr>
+                <tr><td colspan="5" class="empty-state">Loading work orders…</td></tr>
               </tbody>
             </table>
           </div>
@@ -120,12 +121,13 @@
                   <th scope="col">Work order / client</th>
                   <th scope="col" class="wip-lab">Outside lab</th>
                   <th scope="col" class="wip-due">Due</th>
-                  <th scope="col" class="wip-tests">Tests</th>
-                  <th scope="col" class="wip-status">Status</th>
+                  <th scope="col" class="wip-samples">Samples</th>
+                  <th scope="col" class="wip-tests">Test code × quantity</th>
+                  <th scope="col" class="wip-priority">Priority</th>
                 </tr>
               </thead>
               <tbody id="subcontract-rows">
-                <tr><td colspan="5" class="empty-state">Loading work orders…</td></tr>
+                <tr><td colspan="6" class="empty-state">Loading work orders…</td></tr>
               </tbody>
             </table>
           </div>
@@ -135,13 +137,15 @@
           <div class="panel-heading">
             <div>
               <span class="eyebrow">Field Operations</span>
-              <h2>Weekly Field Schedule</h2>
+              <h2 id="field-heading">Weekly Field Schedule</h2>
             </div>
+            <span class="panel-note" id="field-week-range"></span>
           </div>
 
           <div id="schedule-grid" class="schedule-grid">
             <div class="empty-state">Loading field schedule…</div>
           </div>
+          <div id="next-schedule-grid" class="schedule-grid" hidden></div>
         </section>
       </div>
     </main>
@@ -162,6 +166,6 @@
   <script src="cloud-auth.js?v=egress-1"></script>
   <script src="dashboard-data.js?v=egress-1"></script>
   <script src="lab-wip-subcontracts.js"></script>
-  <script src="operations-live.js?v=tv-2"></script>
+  <script src="operations-live.js?v=tv-3"></script>
 </body>
 </html>
