@@ -570,15 +570,18 @@
 
     const scheduleGrid = view.grid;
     scheduleGrid.style.setProperty("--schedule-days", days.length);
-    const daysChanged = setMarkup(scheduleGrid, days.map(({ day, dayKey }) => `
-      <div class="schedule-day ${dayKey === todayKey ? "today" : ""}">
-        <div class="day-heading">
-          <span class="day-name">${day.toLocaleDateString("en-US", { weekday: "short" })}</span>
-          <span class="day-date">${formatShortDate(day)}</span>
+    const daysChanged = setMarkup(scheduleGrid, days.map(({ day, dayKey }) => {
+      const dayClass = dayKey === todayKey ? "today" : dayKey < todayKey ? "past" : "";
+      return `
+        <div class="schedule-day ${dayClass}">
+          <div class="day-heading">
+            <span class="day-name">${day.toLocaleDateString("en-US", { weekday: "short" })}</span>
+            <span class="day-date">${formatShortDate(day)}</span>
+          </div>
+          <div class="day-jobs"><div class="day-job-cards"></div></div>
         </div>
-        <div class="day-jobs"><div class="day-job-cards"></div></div>
-      </div>
-    `).join(""));
+      `;
+    }).join(""));
     if (daysChanged) {
       view.rolls = Array.from(scheduleGrid.querySelectorAll(".day-jobs"), (viewport) => createRollingList(viewport));
     }
