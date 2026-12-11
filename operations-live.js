@@ -17,11 +17,12 @@
 
   const byId = (id) => document.getElementById(id);
 
-  const { createReferenceCache, createAppStateReader, createRefreshLoop, DIRECTORY_TTL_MS } = window.dashboardData;
+  const { createReferenceCache, createAppStateReader, createRefreshLoop, DIRECTORY_TTL_MS, CATALOG_TTL_MS } = window.dashboardData;
   const { buildTestRowKey, getLegacyTestRows, getAssignmentIdentity } = window.LabWipSubcontracts;
   const directory = createReferenceCache();
   const workOrderState = createAppStateReader([WIP_STORAGE_KEY]);
   const renderedMarkup = new WeakMap();
+  const clientLogos = new Map();
   const labViews = [
     { panel: byId("wip-panel"), roll: createRollingList(byId("wip-list")) },
     { panel: byId("subcontract-panel"), roll: createRollingList(byId("subcontract-list")) }
@@ -227,23 +228,68 @@
     });
   }
 
-  function summarizeTests(rows) {
-    const samples = new Set();
-    const quantities = new Map();
-    for (const { sampleId, code } of rows) {
-      if (sampleId) samples.add(sampleId);
-      const label = String(code || "").trim().toUpperCase() || "Code unavailable";
-      quantities.set(label, (quantities.get(label) || 0) + 1);
-    }
-    return { sampleCount: samples.size || null, quantities };
+  function normalizeTestCode(value) {
+    return String(value || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
   }
 
-  function getWorkOrderTestBreakdown(workOrder) {
+  function indexTestCatalog(types, aliases) {
+    const byId = new Map(types.map((type) => [type.id, type]));
+    const byCode = new Map(types.map((type) => [normalizeTestCode(type.test_code), type]));
+    for (const alias of aliases) {
+      const code = normalizeTestCode(alias.alias_code);
+      const type = byId.get(alias.test_type_id);
+      if (code && type && !byCode.has(code)) byCode.set(code, type);
+    }
+    return { byId, byCode };
+  }
+
+  function getTestCategory(row, catalog) {
+    if (!String(row.code || "").trim()) return "";
+    const definition = catalog.byId.get(row.testTypeId) ||
+      catalog.byCode.get(normalizeTestCode(row.code)) || catalog.byCode.get(normalizeTestCode(row.type));
+    const code = String(definition?.test_code || row.type || row.code).trim().toUpperCase();
+    const words = `${code} ${definition?.test_name || ""} ${definition?.matrix_type || ""}`.toUpperCase().replace(/[-_]/g, " ");
+    // These test families can run on liquid or gas samples, so check the test before its matrix.
+    if (/^(?:3030 |OS SM)|\b(?:ENV|ENVIRONMENTAL|EPA|SOIL|WASTEWATER)\b/.test(words)) return "environmental";
+    if (/^AS |\b(?:ANCILLARY|PHYSICAL|DENSITY|VISCOSITY|FLASH POINT|VAPOR PRESSURE)\b/.test(words)) return "ancillary";
+
+    if (definition?.matrix_type === "Gas") return "gas";
+    if (definition?.matrix_type === "Liquid") return "liquid";
+    if (/(?:^|[^A-Z])GAS|2103/.test(code)) return "gas";
+    if (/(?:^|[^A-Z])LIQ|BFVC|^GC$/.test(code)) return "liquid";
+
+    const matrix = String(row.matrix || row.sample?.matrix || "").trim().toLowerCase();
+    if (["environmental", "water", "wastewater", "soil"].includes(matrix)) return "environmental";
+    if (["ancillary", "physical"].includes(matrix)) return "ancillary";
+    if (matrix === "gas") return "gas";
+    if (["liquid", "oil", "condensate"].includes(matrix)) return "liquid";
+    return "";
+  }
+
+  function summarizeTests(rows, catalog) {
+    const samples = new Set();
+    const quantities = new Map();
+    for (const row of rows) {
+      if (row.sampleId) samples.add(row.sampleId);
+      const code = String(row.code || "").trim().toUpperCase() || "Code unavailable";
+      const category = getTestCategory(row, catalog);
+      const key = `${category}:${code}`;
+      const quantity = quantities.get(key) || { code, category, count: 0 };
+      quantity.count += row.count ?? 1;
+      quantities.set(key, quantity);
+    }
+    return { sampleCount: samples.size || null, quantities: [...quantities.values()] };
+  }
+
+  function getWorkOrderTestBreakdown(workOrder, catalog) {
     const rows = Array.isArray(workOrder.testRows) && workOrder.testRows.length
       ? workOrder.testRows.map((row, index) => ({
         rowKey: buildTestRowKey(row, index),
         sampleId: String(row?.sampleId || "").trim(),
         code: row?.testCode || row?.type || row?.testType,
+        type: row?.type || row?.testType,
+        testTypeId: row?.testTypeId,
+        matrix: row?.matrix,
         labName: row?.labName,
         subcontracted: row?.subcontracted
       }))
@@ -259,8 +305,12 @@
       const code = row?.code || item.testCode || item.testType || item.type;
       if (row || code) {
         outsideTests.set(assignment.rowKey, {
+          ...row,
           sampleId: row?.sampleId || String(item.sampleId || "").trim(),
           code,
+          type: row?.type || item.testType || item.type,
+          testTypeId: row?.testTypeId || item.testTypeId,
+          matrix: row?.matrix || item.matrix,
           labName: assignment.labName
         });
       }
@@ -274,30 +324,81 @@
 
     const outsideRows = [...outsideTests.values()];
     const inHouseRows = rows.filter(({ rowKey }) => !outsideTests.has(rowKey));
-    const inHouse = summarizeTests(inHouseRows);
+    let inHouse = summarizeTests(inHouseRows, catalog);
     if (!rows.length) {
       const counts = workOrder.counts ?? { GAS: workOrder.gas, LIQ: workOrder.liq, GC: workOrder.gc };
-      inHouse.quantities = new Map(Object.entries(counts)
+      inHouse = summarizeTests(Object.entries(counts)
         .filter(([, count]) => Number(count) > 0)
-        .map(([code, count]) => [code, Number(count)]));
+        .map(([code, count]) => ({ code, count: Number(count) })), catalog);
       inHouse.sampleCount = workOrder.samples?.length || null;
     }
 
     const labs = [...new Set(outsideRows.map(({ labName }) => labName).filter(Boolean))];
     return {
       inHouse,
-      outside: summarizeTests(outsideRows),
+      outside: summarizeTests(outsideRows, catalog),
       outsideLab: labs.join(", ") || "Unassigned Lab"
     };
   }
 
-  function getClientName(workOrder) {
-    return (
-      workOrder.clientName ||
-      workOrder.client ||
-      workOrder.clientCode ||
-      "Client not listed"
-    );
+  function normalizeClientKey(value) {
+    return String(value || "").trim().toUpperCase();
+  }
+
+  function getWorkOrderClient(workOrder, clients) {
+    const code = normalizeClientKey(workOrder.clientCode);
+    const legacy = String(workOrder.client || "").trim();
+    const legacyKey = normalizeClientKey(legacy);
+    const name = String(workOrder.clientName || "").trim();
+    const client = clients.byId.get(workOrder.clientId) || clients.byCode.get(code) ||
+      clients.byCode.get(legacyKey) || clients.byName.get(normalizeClientKey(name)) || clients.byName.get(legacyKey);
+    // Older imports store the code in the client field as well.
+    const legacyName = legacyKey !== code && !/^[A-Z0-9_-]+$/.test(legacyKey) ? legacy : "";
+    return {
+      name: client?.client_name?.trim() || (normalizeClientKey(name) !== code ? name : "") || legacyName || "Client not listed",
+      logoPath: client?.logo_path?.trim()
+    };
+  }
+
+  function loadClientLogo(path) {
+    const cached = clientLogos.get(path);
+    if (cached && cached.retryAfter > Date.now()) return cached.request;
+
+    const entry = { retryAfter: Infinity };
+    const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+    entry.request = window.appAuth.fetch(`/storage/v1/object/authenticated/field-assets/${encodedPath}`, {
+      headers: { Accept: "*/*" }
+    }).then((response) => {
+      if (!response.ok) throw new Error(`Client logo request failed (${response.status}).`);
+      return response.blob();
+    }).then((blob) => URL.createObjectURL(blob)).catch(() => {
+      entry.retryAfter = Date.now() + DIRECTORY_TTL_MS;
+      return "";
+    });
+    clientLogos.set(path, entry);
+    return entry.request;
+  }
+
+  function updateClientLogos() {
+    const images = document.querySelectorAll(".work-order-logo");
+    const paths = new Set(Array.from(images, (image) => image.dataset.logoPath));
+    for (const [path, entry] of clientLogos) {
+      if (paths.has(path)) continue;
+      clientLogos.delete(path);
+      entry.request.then((url) => { if (url) URL.revokeObjectURL(url); });
+    }
+
+    for (const image of images) {
+      if (image.hasAttribute("src")) continue;
+      loadClientLogo(image.dataset.logoPath).then((url) => {
+        if (!url || !image.isConnected) return;
+        image.addEventListener("load", () => {
+          image.hidden = false;
+          labViews[activeLabView].roll.measure();
+        }, { once: true });
+        image.src = url;
+      });
+    }
   }
 
   function getActiveWorkOrders(workOrders) {
@@ -322,11 +423,18 @@
       });
   }
 
-  function renderWorkOrders(workOrders) {
+  function renderWorkOrders(workOrders, clientRecords = [], catalog = indexTestCatalog([], [])) {
     const today = localDateKey(new Date());
     const openWorkOrders = getActiveWorkOrders(workOrders);
     const labRows = [];
     const subcontractRows = [];
+    const clients = {
+      byId: new Map(clientRecords.map((client) => [client.id, client])),
+      byCode: new Map(clientRecords.filter((client) => client.client_code?.trim())
+        .map((client) => [normalizeClientKey(client.client_code), client])),
+      byName: new Map(clientRecords.filter((client) => client.client_name?.trim())
+        .map((client) => [normalizeClientKey(client.client_name), client]))
+    };
     let overdueCount = 0;
     let dueTodayCount = 0;
 
@@ -338,13 +446,14 @@
       if (overdue) overdueCount++;
       if (dueToday) dueTodayCount++;
 
-      const { inHouse, outside, outsideLab } = getWorkOrderTestBreakdown(workOrder);
+      const client = getWorkOrderClient(workOrder, clients);
+      const { inHouse, outside, outsideLab } = getWorkOrderTestBreakdown(workOrder, catalog);
       const due = { date: dueDate, overdue, today: dueToday };
-      if (inHouse.quantities.size || !outside.quantities.size) {
-        labRows.push(renderWorkOrderRow(workOrder, due, inHouse));
+      if (inHouse.quantities.length || !outside.quantities.length) {
+        labRows.push(renderWorkOrderRow(workOrder, client, due, inHouse));
       }
-      if (outside.quantities.size) {
-        subcontractRows.push(renderWorkOrderRow(workOrder, due, outside, outsideLab));
+      if (outside.quantities.length) {
+        subcontractRows.push(renderWorkOrderRow(workOrder, client, due, outside, outsideLab));
       }
     }
 
@@ -355,23 +464,29 @@
       '<tr><td colspan="5" class="empty-state">No open in-house laboratory work orders.</td></tr>');
     setMarkup(byId("subcontract-rows"), subcontractRows.join("") ||
       '<tr><td colspan="6" class="empty-state">No open subcontracted work orders.</td></tr>');
+    updateClientLogos();
     labViews[activeLabView].roll.measure();
   }
 
-  function renderWorkOrderRow(workOrder, due, tests, outsideLab = "") {
+  function renderWorkOrderRow(workOrder, client, due, tests, outsideLab = "") {
     const priority = String(workOrder.priority || "").trim().toUpperCase();
     const badgeClass = ["CRITICAL", "URGENT", "HIGH"].includes(priority) ? "high" : priority.toLowerCase();
     const project = workOrder.projectName || workOrder.project || workOrder.notes;
-    const testQuantities = [...tests.quantities]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([code, count]) => `<span class="test-quantity">${escapeHtml(code)} <strong>×${count}</strong></span>`)
+    const testQuantities = tests.quantities
+      .sort((left, right) => left.code.localeCompare(right.code))
+      .map(({ code, category, count }) => `<span class="test-quantity" data-test-category="${category}">${escapeHtml(code)} <strong>×${count}</strong></span>`)
       .join("");
 
     return `
       <tr class="wip-row ${due.today ? "due-today" : ""}">
         <td>
-          <div class="work-order-title">WO ${escapeHtml(workOrder.number || "—")} · ${escapeHtml(getClientName(workOrder))}</div>
-          ${project ? `<div class="work-order-subtitle">${escapeHtml(project)}</div>` : ""}
+          <div class="work-order-client">
+            ${client.logoPath ? `<img class="work-order-logo" data-logo-path="${escapeHtml(client.logoPath)}" alt="" hidden>` : ""}
+            <div>
+              <div class="work-order-title">WO ${escapeHtml(workOrder.number || "—")} · ${escapeHtml(client.name)}</div>
+              ${project ? `<div class="work-order-subtitle">${escapeHtml(project)}</div>` : ""}
+            </div>
+          </div>
         </td>
         ${outsideLab ? `<td class="outside-lab">${escapeHtml(outsideLab)}</td>` : ""}
         <td class="due-date ${due.overdue ? "overdue" : ""}">
@@ -672,19 +787,21 @@
       workOrderState.clear();
     }
 
-    const [appState, jobs, clients, jobTypes, sites, employees] = await Promise.all([
+    const [appState, jobs, clients, jobTypes, sites, employees, testTypes, testAliases] = await Promise.all([
       workOrderState.load(),
       loadFieldJobs(weekStart),
-      directory.get("/rest/v1/field_clients?select=id,client_name", DIRECTORY_TTL_MS),
+      directory.get("/rest/v1/field_clients?select=id,client_name,client_code,logo_path", DIRECTORY_TTL_MS),
       directory.get("/rest/v1/field_job_types?select=job_type_key,job_type_name,job_type_color", DIRECTORY_TTL_MS),
       directory.get("/rest/v1/field_sites?select=id,site_name", DIRECTORY_TTL_MS),
-      directory.get("/rest/v1/employees?select=id,employee_name,employee_first_name,employee_last_name", DIRECTORY_TTL_MS)
+      directory.get("/rest/v1/employees?select=id,employee_name,employee_first_name,employee_last_name", DIRECTORY_TTL_MS),
+      directory.get("/rest/v1/lab_test_types?select=id,test_code,test_name,matrix_type", CATALOG_TTL_MS),
+      directory.get("/rest/v1/lab_test_type_aliases?select=test_type_id,alias_code", CATALOG_TTL_MS)
     ]);
     if (user.id !== window.appAuth.getUser()?.id) return;
 
     const parsedValue = JSON.parse(appState.get(WIP_STORAGE_KEY)?.storage_value || "[]");
     const workOrders = Array.isArray(parsedValue) ? parsedValue : parsedValue?.workOrders;
-    renderWorkOrders(Array.isArray(workOrders) ? workOrders : []);
+    renderWorkOrders(Array.isArray(workOrders) ? workOrders : [], clients, indexTestCatalog(testTypes, testAliases));
     renderFieldWeeks({ jobs, clients, jobTypes, sites, employees }, weekStart);
     if (!rolling) {
       rolling = true;
