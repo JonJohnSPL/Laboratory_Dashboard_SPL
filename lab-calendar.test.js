@@ -62,6 +62,11 @@
     labCalendarAnchor = new Date(2026,10,13);
     switchView('calendar');
     check(document.getElementById('calendar-screen').classList.contains('active'), 'Calendar tab');
+    check([...cards('#lab-calendar-board .lab-calendar-weekday')].map(day => day.textContent).join(',') === 'Sun,Mon,Tue,Wed,Thu,Fri,Sat', 'Month weekday headings start on Sunday');
+    for (const anchor of [new Date(2026, 1, 1), new Date(2026, 7, 1)]) {
+      const monthDates = getLabCalendarDates(anchor, 'month');
+      check(monthDates[0].getDay() === 0 && monthDates[monthDates.length - 1].getDay() === 6 && monthDates.length % 7 === 0, 'Month grid runs Sunday through Saturday');
+    }
     check(cards('#lab-calendar-board [data-wo-id="due"]').length === 1, 'One card per WO due date');
     for (const id of ['pending','done','sub']) check(!cards(`#calendar-screen [data-wo-id="${id}"]`).length, `Exclude ${id}`);
     check(!document.getElementById('lab-calendar-warning').hidden, 'Conflict warning');

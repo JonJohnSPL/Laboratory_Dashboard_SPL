@@ -8,9 +8,9 @@ function labCalendarISO(date) {
 
 function getLabCalendarDates(anchor, view) {
   const start = new Date(anchor.getFullYear(), anchor.getMonth(), view === 'month' ? 1 : anchor.getDate());
-  start.setDate(start.getDate() - (start.getDay() + 6) % 7);
+  start.setDate(start.getDate() - (view === 'month' ? start.getDay() : (start.getDay() + 6) % 7));
   const end = view === 'month' ? new Date(anchor.getFullYear(), anchor.getMonth() + 1, 0) : new Date(start);
-  if (view === 'month') end.setDate(end.getDate() + (7 - end.getDay()) % 7);
+  if (view === 'month') end.setDate(end.getDate() + (6 - end.getDay()));
   else end.setDate(end.getDate() + 4);
   const dates = [];
   for (const day = new Date(start); day <= end; day.setDate(day.getDate() + 1)) dates.push(new Date(day));
@@ -81,7 +81,7 @@ function renderLabCalendar() {
   warning.hidden = conflicts.length === 0;
   warning.textContent = conflicts.length ? `${conflicts.length} open WO(s) have conflicting source due dates: ${conflicts.map(wo => `${wo.number} (${window.LabWipDates.datesForWorkOrder(wo).join(', ')})`).join('; ')}. Calendar placement uses the recorded WO due date. Open the work order to edit its due date.` : '';
   board.className = `lab-calendar-board ${labCalendarView === 'month' ? 'is-month' : 'is-work-week'}`;
-  const weekdays = labCalendarView === 'month' ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['Mon','Tue','Wed','Thu','Fri'];
+  const weekdays = labCalendarView === 'month' ? ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'] : ['Mon','Tue','Wed','Thu','Fri'];
   board.innerHTML = weekdays.map(day => `<div class="lab-calendar-weekday">${day}</div>`).join('') + dates.map(day => {
     const key = labCalendarISO(day);
     const wos = byDate.get(key) || [];
