@@ -10,6 +10,10 @@
   --green: #52d69d;
   --amber: #ffbd59;
   --red: #ff647c;
+  --test-blue: #118ab2;
+  --test-gold: #ffd166;
+  --test-green: #06d6a0;
+  --test-pink: #ef476f;
 }
 
 * {
@@ -247,6 +251,24 @@ main {
   font-size: 10px;
 }
 
+.work-order-panel-notes {
+  display: grid;
+  justify-items: end;
+  gap: 5px;
+}
+
+.test-legend {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: 3px 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 11px;
+  font-weight: 700;
+}
+
 .wip-list,
 .day-jobs {
   flex: 1;
@@ -297,7 +319,27 @@ main {
 }
 
 .wip-lab {
-  width: 120px;
+  width: 107px;
+}
+
+#subcontract-panel :is(th, td) {
+  padding-inline: 12px;
+}
+
+#subcontract-panel .wip-due {
+  width: 82px;
+}
+
+#subcontract-panel .wip-samples {
+  width: 74px;
+}
+
+#subcontract-panel .wip-tests {
+  width: 26%;
+}
+
+#subcontract-panel .wip-priority {
+  width: 85px;
 }
 
 .wip-row td {
@@ -327,6 +369,26 @@ main {
   color: var(--muted);
   font-size: 12px;
   overflow-wrap: anywhere;
+}
+
+.work-order-client {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.work-order-client > div {
+  min-width: 0;
+}
+
+.work-order-logo {
+  flex: none;
+  width: 42px;
+  height: 30px;
+  padding: 3px;
+  border-radius: 4px;
+  background: #fff;
+  object-fit: contain;
 }
 
 .work-order-title {
@@ -369,7 +431,25 @@ main {
 }
 
 .test-quantity strong {
-  color: var(--cyan);
+  white-space: nowrap;
+}
+
+[data-test-category="gas"] {
+  color: var(--test-blue);
+  color: color-mix(in srgb, var(--test-blue) 80%, white);
+}
+
+[data-test-category="liquid"] {
+  color: var(--test-gold);
+}
+
+[data-test-category="environmental"] {
+  color: var(--test-green);
+}
+
+[data-test-category="ancillary"] {
+  color: var(--test-pink);
+  color: color-mix(in srgb, var(--test-pink) 82%, white);
 }
 
 .priority-badge {

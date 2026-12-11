@@ -14,7 +14,7 @@
     rel="stylesheet"
   >
 
-  <link rel="stylesheet" href="operations-live.css?v=tv-6">
+  <link rel="stylesheet" href="operations-live.css?v=tv-7">
 </head>
 
 <body>
@@ -83,7 +83,15 @@
               <h2 id="wip-heading">Current Lab WIP</h2>
             </div>
 
-            <span class="panel-note">Sorted by due date</span>
+            <div class="work-order-panel-notes">
+              <ul class="test-legend" aria-label="Test categories">
+                <li data-test-category="gas">Gas</li>
+                <li data-test-category="liquid">Liquid</li>
+                <li data-test-category="environmental">Environmental</li>
+                <li data-test-category="ancillary">Ancillary / Physical</li>
+              </ul>
+              <span class="panel-note">Sorted by due date</span>
+            </div>
           </div>
 
           <div id="wip-list" class="wip-list">
@@ -111,7 +119,15 @@
               <h2 id="subcontract-heading">Subcontracted Work Orders</h2>
             </div>
 
-            <span class="panel-note">Sorted by due date</span>
+            <div class="work-order-panel-notes">
+              <ul class="test-legend" aria-label="Test categories">
+                <li data-test-category="gas">Gas</li>
+                <li data-test-category="liquid">Liquid</li>
+                <li data-test-category="environmental">Environmental</li>
+                <li data-test-category="ancillary">Ancillary / Physical</li>
+              </ul>
+              <span class="panel-note">Sorted by due date</span>
+            </div>
           </div>
 
           <div id="subcontract-list" class="wip-list">
@@ -166,6 +182,6 @@
   <script src="cloud-auth.js?v=egress-1"></script>
   <script src="dashboard-data.js?v=egress-1"></script>
   <script src="lab-wip-subcontracts.js"></script>
-  <script src="operations-live.js?v=tv-5"></script>
+  <script src="operations-live.js?v=tv-6"></script>
 </body>
 </html>
