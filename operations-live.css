@@ -534,6 +534,44 @@ main {
   color: var(--cyan);
 }
 
+.schedule-day[data-event-theme="christmas-eve"] {
+  --event-color: #ffe5a2;
+  --event-heading: #612432;
+  --event-background: #311e30;
+}
+
+.schedule-day[data-event-theme="christmas"] {
+  --event-color: #ffe5a2;
+  --event-heading: #19513b;
+  --event-background: #122f2c;
+}
+
+.schedule-day[data-event-theme] {
+  background: radial-gradient(ellipse at top, var(--event-background, var(--panel-light)), transparent);
+}
+
+.schedule-day[data-event-theme] .day-heading {
+  background: var(--event-heading, var(--panel-light));
+  border-bottom-color: var(--event-color, var(--border));
+  opacity: 1;
+}
+
+.day-event-label {
+  flex-basis: 100%;
+  color: var(--event-color, var(--cyan));
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.day-event-icon {
+  display: block;
+  margin: 10px 0 6px;
+  color: var(--event-color, var(--cyan));
+  font-size: 42px;
+  line-height: 1;
+}
+
 .day-job-cards {
   display: flex;
   flex-direction: column;

@@ -9,6 +9,12 @@
   const SCROLL_BOTTOM_PAUSE_MS = 4_000;
   const SCROLL_PX_PER_SECOND = 30;
   const JOB_TYPE_COLORS = ["#fb8d85", "#66d9aa", "#c6a1f7", "#f2c668", "#6bb9f5", "#f292ca"];
+  // Use MM-DD for annual holidays or YYYY-MM-DD for one-time events.
+  // An exact date overrides an annual entry. Theme names match data-event-theme in CSS.
+  const FIELD_CALENDAR_EVENTS = {
+    "12-24": { label: "Christmas Eve", theme: "christmas-eve", icon: "❄" },
+    "12-25": { label: "Christmas Day", theme: "christmas", icon: "🎄" }
+  };
   const TECHNICIAN_COLORS = [
     "#176f73", "#963e25", "#7044a0", "#235da3",
     "#92702a", "#a52e62", "#34713c", "#4a51a8",
@@ -681,6 +687,7 @@
       (_, dayIndex) => {
         const day = addDays(weekStart, dayIndex);
         const dayKey = localDateKey(day);
+        const event = FIELD_CALENDAR_EVENTS[dayKey] ?? FIELD_CALENDAR_EVENTS[dayKey.slice(5)];
 
         const dayJobs = weeklyJobs.filter((job) => {
           const jobDate = getFieldJobDate(job);
@@ -688,22 +695,23 @@
           return jobDate && localDateKey(jobDate) === dayKey;
         });
 
-        return { day, dayKey, dayJobs };
+        return { day, dayKey, dayJobs, event };
       }
-    ).filter(({ day, dayJobs }) => {
+    ).filter(({ day, dayJobs, event }) => {
       const weekday = day.getDay();
-      return dayJobs.length > 0 || (weekday > 0 && weekday < 6);
+      return event || dayJobs.length > 0 || (weekday > 0 && weekday < 6);
     });
 
     const scheduleGrid = view.grid;
     scheduleGrid.style.setProperty("--schedule-days", days.length);
-    const daysChanged = setMarkup(scheduleGrid, days.map(({ day, dayKey }) => {
+    const daysChanged = setMarkup(scheduleGrid, days.map(({ day, dayKey, event }) => {
       const dayClass = dayKey === todayKey ? "today" : dayKey < todayKey ? "past" : "";
       return `
-        <div class="schedule-day ${dayClass}">
+        <div class="schedule-day ${dayClass}"${event ? ` data-event-theme="${escapeHtml(event.theme || "")}"` : ""}>
           <div class="day-heading">
             <span class="day-name">${day.toLocaleDateString("en-US", { weekday: "short" })}</span>
             <span class="day-date">${formatShortDate(day)}</span>
+            ${event ? `<span class="day-event-label">${escapeHtml(event.label)}</span>` : ""}
           </div>
           <div class="day-jobs"><div class="day-job-cards"></div></div>
         </div>
@@ -714,7 +722,7 @@
     }
 
     days.forEach(
-      ({ dayJobs }, dayIndex) => {
+      ({ dayJobs, event }, dayIndex) => {
         const jobCards = dayJobs
           .map((job) => {
             const typeKey = normalizeJobTypeKey(job.job_type);
@@ -747,7 +755,10 @@
           .join("");
 
         const roll = view.rolls[dayIndex];
-        setMarkup(roll.viewport.firstElementChild, jobCards || '<div class="empty-state">No jobs</div>');
+        const eventArt = event?.icon
+          ? `<span class="day-event-icon" aria-hidden="true">${escapeHtml(event.icon)}</span>`
+          : "";
+        setMarkup(roll.viewport.firstElementChild, jobCards || `<div class="empty-state">${eventArt}No jobs</div>`);
         if (!scheduleGrid.hidden) roll.measure();
       }
     );
