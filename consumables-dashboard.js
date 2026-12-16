@@ -174,14 +174,6 @@ function categorySummary(categoryName){
   };
 }
 
-function renderStats(){
-  const summaries = CONSUMABLE_CATEGORIES.map((category) => categorySummary(category.name));
-  document.getElementById('stat-total').textContent = String(CONSUMABLE_CATEGORIES.length);
-  document.getElementById('stat-active-items').textContent = String(summaries.reduce((sum, row) => sum + row.total, 0));
-  document.getElementById('stat-needs-order').textContent = String(summaries.reduce((sum, row) => sum + row.needsOrder, 0));
-  document.getElementById('stat-open-orders').textContent = String(summaries.reduce((sum, row) => sum + row.openOrders, 0));
-}
-
 function renderCards(){
   const grid = document.getElementById('category-grid');
   if(!grid) return;
@@ -221,8 +213,7 @@ function renderLastUpdate(){
 async function refreshDashboard(){
   try {
     dashboardState = await loadDashboardData();
-    renderStats();
-    renderCards();
+      renderCards();
     renderLastUpdate();
   } catch (error){
     console.error('Unable to load consumables dashboard:', error);

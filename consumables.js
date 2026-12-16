@@ -202,6 +202,9 @@ function createDefaultItem(source, index = 0){
     category: normalizeCategory(source.category),
     vendorName: String(source.vendorName || source.vendor_name || pageConfig.vendorDefault || '').trim() || pageConfig.vendorDefault || '',
     vendorPartNumber: String(source.vendorPartNumber || source.vendor_part_number || '').trim(),
+    url: String(source.url || '').trim(),
+    barcode: String(source.barcode || '').trim(),
+    imageData: String(source.imageData || source.image_data || ''),
     cylinderSize: String(source.cylinderSize || source.cylinder_size || '').trim(),
     unitName: String(source.unitName || source.unit_name || pageConfig.unitDefault || 'Each').trim() || pageConfig.unitDefault || 'Each',
     reorderPoint: toCount(source.reorderPoint ?? source.reorder_point ?? 2),
@@ -448,6 +451,9 @@ const remoteRepository = {
       category: draft.category || PAGE_CATEGORY,
       vendor_name: draft.vendorName,
       vendor_part_number: draft.vendorPartNumber,
+      url: draft.url,
+      barcode: draft.barcode,
+      image_data: draft.imageData,
       cylinder_size: draft.cylinderSize,
       unit_name: draft.unitName,
       reorder_point: draft.reorderPoint,
@@ -659,20 +665,11 @@ function getVisibleItems(){
 }
 
 function render(){
-  renderStats();
   renderFilterButtons();
   renderTable();
   renderDetail();
   renderOrders();
   renderActivity();
-}
-
-function renderStats(){
-  const activeItems = state.items.filter((item) => item.isActive !== false);
-  document.getElementById('stat-total').textContent = String(activeItems.length);
-  document.getElementById('stat-needs-order').textContent = String(activeItems.filter(needsOrder).length);
-  document.getElementById('stat-new').textContent = String(activeItems.reduce((sum, item) => sum + getCount(item.id).newCount, 0));
-  document.getElementById('stat-empty').textContent = String(activeItems.reduce((sum, item) => sum + getCount(item.id).emptyCount, 0));
 }
 
 function renderFilterButtons(){
@@ -1018,6 +1015,20 @@ function openItemModal(itemId = ''){
   if(iconNode) iconNode.value = item?.gasSymbol || item?.gasFormula || '';
   document.getElementById('item-vendor').value = item?.vendorName || pageConfig.vendorDefault || '';
   document.getElementById('item-vendor-part').value = item?.vendorPartNumber || '';
+  document.getElementById('item-url').value = item?.url || '';
+  document.getElementById('item-barcode').value = item?.barcode || '';
+  document.getElementById('item-image').value = '';
+  document.getElementById('item-image-remove').checked = false;
+  const imageCurrent = document.getElementById('item-image-current');
+  imageCurrent.replaceChildren();
+  if(item?.imageData && /^data:image\/(png|jpeg|gif|webp);base64,/i.test(item.imageData)){
+    const image = document.createElement('img');
+    image.src = item.imageData;
+    image.alt = 'Attached item image';
+    image.style.maxWidth = '160px';
+    image.style.maxHeight = '120px';
+    imageCurrent.appendChild(image);
+  }
   document.getElementById('item-cylinder-size').value = item?.cylinderSize || '';
   document.getElementById('item-unit').value = item?.unitName || pageConfig.unitDefault || 'Each';
   document.getElementById('item-reorder').value = String(item?.reorderPoint ?? 2);
@@ -1057,6 +1068,34 @@ async function saveItemFromModal(){
     return;
   }
   const existing = getItem(editItemId);
+  const url = document.getElementById('item-url').value.trim();
+  if(url){
+    try {
+      if(!['http:', 'https:'].includes(new URL(url).protocol)) throw new Error('Invalid URL');
+    } catch (_) {
+      alert('Enter a valid HTTP or HTTPS URL.');
+      return;
+    }
+  }
+  const imageFile = document.getElementById('item-image').files[0];
+  if(imageFile && (!['image/png', 'image/jpeg', 'image/gif', 'image/webp'].includes(imageFile.type) || imageFile.size > 1024 * 1024)){
+    alert('Choose a PNG, JPEG, GIF, or WebP image no larger than 1 MB.');
+    return;
+  }
+  let imageData = document.getElementById('item-image-remove').checked ? '' : (existing?.imageData || '');
+  if(imageFile){
+    try {
+      imageData = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = () => reject(reader.error);
+        reader.readAsDataURL(imageFile);
+      });
+    } catch (_) {
+      alert('Unable to read the selected image.');
+      return;
+    }
+  }
   const icon = getGasIconMeta(existing?.itemKey || name);
   const defaultIconLabel = icon.symbol || gasIconAbbreviation(name);
   const iconLabel = document.getElementById('item-icon-label')?.value.trim() || defaultIconLabel;
@@ -1067,6 +1106,9 @@ async function saveItemFromModal(){
     category: PAGE_CATEGORY,
     vendorName: document.getElementById('item-vendor').value.trim() || pageConfig.vendorDefault || '',
     vendorPartNumber: document.getElementById('item-vendor-part').value.trim(),
+    url,
+    barcode: document.getElementById('item-barcode').value.trim(),
+    imageData,
     cylinderSize: document.getElementById('item-cylinder-size').value.trim(),
     unitName: document.getElementById('item-unit').value.trim() || pageConfig.unitDefault || 'Each',
     reorderPoint: toCount(document.getElementById('item-reorder').value),

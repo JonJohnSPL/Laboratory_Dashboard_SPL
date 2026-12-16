@@ -2296,6 +2296,9 @@ create table if not exists public.consumable_items (
   category text not null default 'Gas Supply',
   vendor_name text not null default 'AirGas',
   vendor_part_number text not null default '',
+  url text not null default '',
+  barcode text not null default '',
+  image_data text not null default '',
   cylinder_size text not null default '',
   unit_name text not null default 'Cylinder',
   reorder_point integer not null default 2 check (reorder_point >= 0),
@@ -2315,6 +2318,9 @@ alter table public.consumable_items add column if not exists item_name text not 
 alter table public.consumable_items add column if not exists category text not null default 'Gas Supply';
 alter table public.consumable_items add column if not exists vendor_name text not null default 'AirGas';
 alter table public.consumable_items add column if not exists vendor_part_number text not null default '';
+alter table public.consumable_items add column if not exists url text not null default '';
+alter table public.consumable_items add column if not exists barcode text not null default '';
+alter table public.consumable_items add column if not exists image_data text not null default '';
 alter table public.consumable_items add column if not exists cylinder_size text not null default '';
 alter table public.consumable_items add column if not exists unit_name text not null default 'Cylinder';
 alter table public.consumable_items add column if not exists reorder_point integer not null default 2;

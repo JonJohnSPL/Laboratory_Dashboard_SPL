@@ -43,24 +43,6 @@
   </div>
 </header>
 
-<div class="stats-bar">
-  <div class="stat-card">
-    <div class="stat-label">Active Items</div>
-    <div class="stat-value" id="stat-total">0</div>
-  </div>
-  <div class="stat-card warn">
-    <div class="stat-label">Needs Order</div>
-    <div class="stat-value warn" id="stat-needs-order">0</div>
-  </div>
-  <div class="stat-card ok">
-    <div class="stat-label">On Hand</div>
-    <div class="stat-value ok" id="stat-new">0</div>
-  </div>
-  <div class="stat-card danger">
-    <div class="stat-label">Depleted</div>
-    <div class="stat-value danger" id="stat-empty">0</div>
-  </div>
-</div>
 
 <div class="toolbar">
   <span class="tb-label">Filter</span>
@@ -211,6 +193,9 @@
             <span>Active item</span>
           </label>
         </div>
+        <div class="form-group"><label class="form-label" for="item-url">URL</label><input class="form-input" id="item-url" type="url" placeholder="https://example.com"></div>
+        <div class="form-group"><label class="form-label" for="item-barcode">Barcode</label><input class="form-input" id="item-barcode" type="text" placeholder="Barcode"></div>
+        <div class="form-group full"><label class="form-label" for="item-image">Attach Image</label><input class="form-input" id="item-image" type="file" accept="image/png,image/jpeg,image/gif,image/webp"><div id="item-image-current"></div><label><input id="item-image-remove" type="checkbox"> Remove existing image</label><small> PNG, JPEG, GIF, or WebP; maximum 1 MB.</small></div>
         <div class="form-group full">
           <label class="form-label" for="item-notes">Notes</label>
           <textarea class="form-input" id="item-notes" rows="4" placeholder="Optional storage, purchasing, or handling notes"></textarea>
