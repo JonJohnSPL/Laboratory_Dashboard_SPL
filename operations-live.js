@@ -484,7 +484,7 @@
       .join("");
 
     return `
-      <tr class="wip-row ${due.today ? "due-today" : ""}">
+      <tr class="wip-row ${due.overdue ? "overdue" : due.today ? "due-today" : ""}">
         <td>
           <div class="work-order-client">
             ${client.logoPath ? `<img class="work-order-logo" data-logo-path="${escapeHtml(client.logoPath)}" alt="" hidden>` : ""}

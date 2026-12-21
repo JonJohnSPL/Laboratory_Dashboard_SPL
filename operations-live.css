@@ -360,6 +360,14 @@ main {
   box-shadow: inset 3px 0 var(--amber);
 }
 
+.wip-row.overdue {
+  background: rgba(255, 90, 95, 0.15);
+}
+
+.wip-row.overdue td:first-child {
+  box-shadow: inset 3px 0 var(--red);
+}
+
 .wip-row.due-today .due-date,
 .wip-row.due-today .due-date .work-order-subtitle {
   color: var(--amber);
