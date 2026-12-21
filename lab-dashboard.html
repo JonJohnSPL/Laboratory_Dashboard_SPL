@@ -48,6 +48,7 @@
 <button id="view-calendar-btn" class="view-btn" onclick="switchView('calendar')">Calendar</button>
 <button id="view-pending-btn" class="view-btn" onclick="switchView('pending')">Results Pending</button>
 <button id="view-schedule-btn" class="view-btn" onclick="switchView('schedule')">Daily Scheduling</button>
+<button id="view-subcontracted-btn" class="view-btn" onclick="switchView('subcontracted')">Subcontracted Work Orders</button>
 <button id="view-complete-btn" class="view-btn" type="button" onclick="switchView('complete')">Mark Complete</button>
 <span id="lab-refresh-status" class="tb-label" role="status" style="margin-left:auto"></span>
 <button type="button" id="lab-refresh-data" class="sec-btn">Refresh data</button>
@@ -226,6 +227,16 @@
 </table>
 </div>
 </div>
+<div id="subcontracted-screen" class="screen">
+<div class="schedule-panel" style="margin-bottom:12px;">
+<div class="table-header">
+<h2>Subcontracted Work Orders</h2>
+<div class="refresh-time">Outside lab test assignments</div>
+</div>
+<div id="subcontracted-work-list" class="subcontract-list">
+</div>
+</div>
+</div>
 <div id="schedule-screen" class="screen">
 <div class="schedule-toolbar">
 <div class="schedule-row">
@@ -277,14 +288,6 @@
 <div class="refresh-time">Scheduled vs remaining</div>
 </div>
 <div id="schedule-test-summary" class="test-summary">
-</div>
-</div>
-<div class="schedule-panel" style="margin-bottom:12px;">
-<div class="table-header">
-<h2>Subcontracted Work Orders</h2>
-<div class="refresh-time">Outside lab test assignments</div>
-</div>
-<div id="subcontracted-work-list" class="subcontract-list">
 </div>
 </div>
 <div class="schedule-grid">

@@ -316,10 +316,10 @@ const dif=Math.round((d-((x=>{x.setHours(0,0,0,0);
 return x;})(new Date())))/86400000);
 if(dif<0)return{label:'OVERDUE',cls:'sb-danger',overdue:true,dl:`${Math.abs(dif)} day(s) past due`};
 if(dif===0)return{label:'DUE TODAY',cls:'sb-warn',overdue:false,dl:'Due today'}; return{label:`${dif}d remaining`,cls:'sb-ok',overdue:false,dl:''}; }
-function switchView(view){ const nextView = ['schedule','pending','calendar','complete'].includes(view) ? view : 'queue';
+function switchView(view){ const nextView = ['schedule','pending','calendar','complete','subcontracted'].includes(view) ? view : 'queue';
 if(appView !== nextView) selectedWorkOrderIds.clear();
 appView = nextView;
-for(const name of ['queue','pending','schedule','calendar','complete']){
+for(const name of ['queue','pending','schedule','calendar','complete','subcontracted']){
 document.getElementById(`${name}-screen`).classList.toggle('active', appView === name);
 document.getElementById(`view-${name}-btn`).classList.toggle('active', appView === name);
 }
@@ -809,7 +809,6 @@ document.getElementById('sch-time').textContent = fmtMOrZero(rows.reduce((sum, r
 document.getElementById('sch-employees').textContent = scheduleState.rosterEmployeeIds.length;
 const testSummaryEl = document.getElementById('schedule-test-summary');
 if(testSummaryEl){ testSummaryEl.innerHTML = ` <div><strong>Scheduled:</strong> ${formatCountsSummary(scheduledCounts)}</div> <div class="test-summary-line"><strong>Remaining:</strong> ${formatCountsSummary(unscheduledCounts)}</div> `; }
-renderSubcontractedWorkOrders();
 const unscheduledList = document.getElementById('unscheduled-list');
 if(!unscheduledWOs.length){
 unscheduledList.innerHTML = '<div class="schedule-empty">All open work orders are already on the run order.</div>';
@@ -937,7 +936,7 @@ const planRows = report.plan.length ? report.plan.map(p => ` <tr> <td>${esc(p.na
 const taskRows = report.taskBuckets.length ? report.taskBuckets.map(bucket => bucket.tasks.length ? bucket.tasks.map((task, index) => ` <tr> <td>${index === 0 ? esc(bucket.name) : ''}</td> <td>${esc(task.name)}</td> <td>${task.minutes ? fmtMOrZero(task.minutes) : 'Not set'}</td> </tr> `).join('') : ` <tr><td>${esc(bucket.name)}</td><td>No additional tasks</td><td>Not set</td></tr> `).join('') : '<tr><td colspan="3">No additional tasks assigned.</td></tr>';
 const reportTitle = report.isMaster ? 'Daily Run Order - Master Report' : `Daily Run Order - ${report.employeeName}`;
 const html = `<!doctype html> <html> <head> <meta charset="utf-8"> <title>${esc(reportTitle)} ${esc(scheduleState.date || todayISO())}</title> <style> body{font-family:Arial,sans-serif;padding:20px;color:#111;} h1{margin:0 0 4px 0;font-size:24px;} .meta{color:#444;margin-bottom:16px;} table{width:100%;border-collapse:collapse;margin-top:8px;margin-bottom:20px;} th,td{border:1px solid #bbb;padding:6px 8px;font-size:12px;vertical-align:top;text-align:left;} th{background:#f2f2f2;} h2{margin:18px 0 6px 0;font-size:16px;} h3{margin:10px 0 6px 0;font-size:14px;} </style> </head> <body> <h1>${esc(reportTitle)}</h1> <div class="meta">Schedule Date: ${esc(scheduleState.date || todayISO())}</div> <table> <thead> <tr><th>Run</th><th>WO</th><th>Client</th><th>Priority</th><th>Due Date</th><th>Minutes</th><th>Assigned Employees</th><th>Test Assignments</th><th>Notes</th></tr> </thead> <tbody>${runRows}</tbody> </table> <h2>Lane Split</h2> <h3>1. Gas Lane</h3> <table> <thead> <tr><th>Run</th><th>WO</th><th>Client</th><th>Minutes</th><th>Assigned Employees</th><th>Gas Assignments</th></tr> </thead> <tbody>${laneRows(report.gasRows)}</tbody> </table> <h3>2. Liquid Lane</h3> <table> <thead> <tr><th>Lane</th><th>WO</th><th>Client</th><th>Sample</th><th>Hydrocarbon</th><th>Assignees</th></tr> </thead> <tbody>${liquidSampleRows}</tbody> </table> <h2>Employee Workload</h2> <table> <thead> <tr><th>Employee</th><th>Total Time</th><th>Assigned Run Steps</th></tr> </thead> <tbody>${planRows}</tbody> </table> <h2>Additional Tasks</h2> <table> <thead> <tr><th>Employee</th><th>Task</th><th>Time</th></tr> </thead> <tbody>${taskRows}</tbody> </table> </body> </html>`; win.document.open(); win.document.write(html); win.document.close(); win.focus(); win.print();}
-function render(){ renderLabCalendar(); if(appView === 'complete') renderWorkOrderCompletion();
+function render(){ renderSubcontractedWorkOrders(); renderLabCalendar(); if(appView === 'complete') renderWorkOrderCompletion();
 const grpBy=document.getElementById('grp-by').value;
 const search=document.getElementById('search').value.toLowerCase().trim();
 let sorted=getFilteredWorkOrders();
