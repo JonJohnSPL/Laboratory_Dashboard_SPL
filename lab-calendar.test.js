@@ -50,6 +50,25 @@
     check(!!document.querySelector('#pending-wo-table th.col-C10LIQ'), 'Results Pending uses its standard test columns');
     switchView('queue');
 
+    WOs = [normalizeWorkOrder({id:'partial-sub', number:'3004', stage:'running',
+      testRows:[{id:'r1',sampleId:'001',testCode:'C6GAS'}, {id:'r2',sampleId:'002',testCode:'C6GAS'}],
+      subcontractedTests:[{rowKey:'r1',labId:'outside'}]})];
+    render();
+    openModal('partial-sub');
+    document.getElementById('modal-move-btn').click();
+    check(WOs[0].stage === 'pending', 'Modal moves a partially subcontracted order to Results Pending');
+    await saveData();
+    check(JSON.parse(localStorage.getItem(STORAGE_KEY))[0].stage === 'pending', 'Save preserves the selected pending stage');
+    closeModal();
+    lastLoadedWorkOrdersRaw = '';
+    await loadData();
+    check(WOs[0].stage === 'pending', 'Reload preserves the selected pending stage');
+    openModal('partial-sub');
+    document.getElementById('modal-move-btn').click();
+    await saveData();
+    check(JSON.parse(localStorage.getItem(STORAGE_KEY))[0].stage === 'running', 'Modal can move the order back to Running');
+    closeModal();
+
     WOs = [
       {id:'due',number:'1001',client:'Calendar Client',dueDate:'2026-11-13',priority:'HIGH',stage:'running',samples:[{sampleId:'001'}],testRows:[{id:'due-test',sampleId:'001',testCode:'C6GAS'}]},
       {id:'conflict',number:'1002',client:'Other Client',dueDate:'2026-11-20',priority:'LOW',stage:'running',samples:[{sampleId:'001',dueDate:'11/21/26'}]},

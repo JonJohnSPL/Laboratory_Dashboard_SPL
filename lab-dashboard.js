@@ -742,7 +742,6 @@ scheduleSave();
 function syncWorkOrderStageAfterSubcontract(w){ if(!w || w.stage === WO_STAGE.DONE) return;
 w.subcontractedTests = normalizeSubcontractedTests(w.subcontractedTests);
 if(isFullySubcontractedWO(w)){ w.stage = WO_STAGE.PENDING; w.complete = false; return; }
-if(w.stage === WO_STAGE.PENDING && getSubcontractedRowsForWO(w).length){ w.stage = WO_STAGE.RUNNING; w.complete = false; }
 }
 function saveSubcontractSelection(){ const wo = WOs.find(item => item.id === subcontractModalWOId);
 if(!wo){ alert('Select a work order.'); return; }
