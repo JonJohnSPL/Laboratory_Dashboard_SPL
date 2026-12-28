@@ -103,7 +103,7 @@ const { buildTestRowKey, getLegacyTestRows, getAssignmentIdentity } = window.Lab
 function normalizeSubcontractedTests(list){ return (Array.isArray(list) ? list : []).map(item => {
 const identity = getAssignmentIdentity(item);
 if(!identity) return null;
-return { id:String(item?.id || `sub-${identity.rowKey}`), ...identity, sampleId:String(item?.sampleId || ''), testType:normalizeTestCode(item?.testType || item?.type || item?.testCode) || String(item?.testType || ''), testCode:String(item?.testCode || ''), subcontractedAt:String(item?.subcontractedAt || item?.createdAt || todayISO()) };
+return { id:String(item?.id || `sub-${identity.rowKey}`), ...identity, sampleId:String(item?.sampleId || ''), testType:normalizeTestCode(item?.testType || item?.type || item?.testCode) || String(item?.testType || ''), testCode:String(item?.testCode || ''), subcontractedAt:String(item?.subcontractedAt || item?.createdAt || todayISO()), completedAt:String(item?.completedAt || '') };
 }).filter(Boolean);
 }
 function getAllTestRowsForWO(w){ const testRows = Array.isArray(w?.testRows) ? w.testRows : [];
@@ -752,7 +752,7 @@ const selectedKeys = [...document.querySelectorAll('#subcontract-test-list input
 if(!selectedKeys.length){ alert('Select at least one test to subcontract.'); return; }
 const rows = new Map(getAllTestRowsForWO(wo).map(row => [row.rowKey, row]));
 const existing = new Map(normalizeSubcontractedTests(wo.subcontractedTests).map(item => [item.rowKey, item]));
-selectedKeys.forEach(rowKey => { const row = rows.get(rowKey); if(!row) return; const testType = row.testType || getCanonicalTestTypeForRow(row); existing.set(rowKey, { ...(existing.get(rowKey) || {}), id:existing.get(rowKey)?.id || `sub-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, rowKey, labId:lab.id, labName:lab.name, sampleId:String(row.sampleId || ''), testType, testCode:String(row.testCode || getTestLabel(testType) || ''), subcontractedAt:existing.get(rowKey)?.subcontractedAt || todayISO() }); });
+selectedKeys.forEach(rowKey => { const row = rows.get(rowKey); if(!row) return; const testType = row.testType || getCanonicalTestTypeForRow(row); existing.set(rowKey, { ...(existing.get(rowKey) || {}), id:existing.get(rowKey)?.id || `sub-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, rowKey, labId:lab.id, labName:lab.name, sampleId:String(row.sampleId || ''), testType, testCode:String(row.testCode || getTestLabel(testType) || ''), subcontractedAt:existing.get(rowKey)?.subcontractedAt || todayISO(), completedAt:existing.get(rowKey)?.labId === lab.id ? existing.get(rowKey)?.completedAt || '' : '' }); });
 wo.subcontractedTests = [...existing.values()];
 syncWorkOrderStageAfterSubcontract(wo);
 normalizeScheduleState();
@@ -767,9 +767,27 @@ return rows;
 }
 function renderSubcontractedWorkOrders(){ const container = document.getElementById('subcontracted-work-list');
 if(!container) return;
-const rows = buildSubcontractedWorkRows();
-if(!rows.length){ container.innerHTML = '<div class="schedule-empty">No subcontracted tests yet.</div>'; return; }
-container.innerHTML = `<div class="subcontract-table-wrap"><table class="subcontract-table"><thead><tr><th>WO</th><th>Client</th><th>Lab</th><th>Tests</th><th>Samples</th><th>Due Date</th><th>Subcontract Date</th><th>Actions</th></tr></thead><tbody>${rows.map(row => { const dateValue = row.dates.sort()[0] || ''; return `<tr><td><button type="button" class="subcontract-link" onclick="openModal('${esc(row.wo.id)}')">${esc(row.wo.number || '')}</button></td><td>${esc(getWorkOrderClientLabel(row.wo))}</td><td>${esc(row.labName)}</td><td>${esc([...row.testLabels].join(' | '))}</td><td>${esc([...row.sampleIds].filter(Boolean).join(' | ') || 'Unassigned')}</td><td>${esc(fmtDate(row.wo.dueDate) || 'Not set')}</td><td>${esc(fmtDate(dateValue) || dateValue || 'Not set')}</td><td><button type="button" class="act-btn" onclick="openSubcontractModal('${esc(row.wo.id)}')">Edit</button><button type="button" class="act-btn" onclick="undoSubcontractGroup('${esc(row.wo.id)}','${encodeURIComponent(row.labKey)}')">Undo</button></td></tr>`; }).join('')}</tbody></table></div>`;
+const from = document.getElementById('subcontract-due-from').value;
+const through = document.getElementById('subcontract-due-through').value;
+const showCompleted = document.getElementById('subcontract-show-completed').checked;
+const invalidRange = from && through && from > through;
+const rows = invalidRange ? [] : buildSubcontractedWorkRows().filter(row => {
+  const complete = row.items.every(item => item.completedAt);
+  const dueDate = window.LabWipDates.iso(row.wo.dueDate);
+  return (showCompleted || !complete) && (!(from || through) || (dueDate && (!from || dueDate >= from) && (!through || dueDate <= through)));
+});
+if(!rows.length){ container.innerHTML = `<div class="schedule-empty">${invalidRange ? 'The end date must be on or after the start date.' : 'No subcontracted work orders match these filters.'}</div>`; return; }
+container.innerHTML = `<div class="subcontract-table-wrap"><table class="subcontract-table"><thead><tr><th>WO</th><th>Client</th><th>Lab</th><th>Tests</th><th>Samples</th><th>Due Date</th><th>Subcontract Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map(row => { const dateValue = row.dates.sort()[0] || ''; const complete = row.items.every(item => item.completedAt); return `<tr><td><button type="button" class="subcontract-link" onclick="openModal('${esc(row.wo.id)}')">${esc(row.wo.number || '')}</button></td><td>${esc(getWorkOrderClientLabel(row.wo))}</td><td>${esc(row.labName)}</td><td>${esc([...row.testLabels].join(' | '))}</td><td>${esc([...row.sampleIds].filter(Boolean).join(' | ') || 'Unassigned')}</td><td>${esc(fmtDate(row.wo.dueDate) || 'Not set')}</td><td>${esc(fmtDate(dateValue) || dateValue || 'Not set')}</td><td>${complete ? 'Completed' : 'Open'}</td><td><button type="button" class="act-btn" onclick="setSubcontractGroupComplete('${esc(row.wo.id)}','${encodeURIComponent(row.labKey)}',${!complete})">${complete ? 'Reopen' : 'Mark Complete'}</button><button type="button" class="act-btn" onclick="openSubcontractModal('${esc(row.wo.id)}')">Edit</button><button type="button" class="act-btn" onclick="undoSubcontractGroup('${esc(row.wo.id)}','${encodeURIComponent(row.labKey)}')">Undo</button></td></tr>`; }).join('')}</tbody></table></div>`;
+}
+function setSubcontractGroupComplete(woId, labKeyEncoded, complete){
+const wo = WOs.find(item => item.id === woId);
+if(!wo) return;
+const labKey = decodeURIComponent(String(labKeyEncoded || ''));
+const completedAt = complete ? new Date().toISOString() : '';
+wo.subcontractedTests = normalizeSubcontractedTests(wo.subcontractedTests).map(item =>
+  (item.labId || getSubcontractLabName(item.labId, item.labName)) === labKey ? { ...item, completedAt } : item);
+render();
+scheduleSave();
 }
 function undoSubcontractGroup(woId, labKeyEncoded){ const wo = WOs.find(item => item.id === woId);
 if(!wo) return;

@@ -228,6 +228,12 @@
 </div>
 </div>
 <div id="subcontracted-screen" class="screen">
+<form class="toolbar work-order-completion-filters" oninput="renderSubcontractedWorkOrders()" onchange="renderSubcontractedWorkOrders()" onsubmit="event.preventDefault()">
+<label>Due from <input type="date" id="subcontract-due-from"></label>
+<label>Due through <input type="date" id="subcontract-due-through"></label>
+<label class="show-done"><input type="checkbox" id="subcontract-show-completed"> Show completed</label>
+<button class="act-btn" type="button" onclick="this.form.reset(); renderSubcontractedWorkOrders()">Clear filters</button>
+</form>
 <div class="schedule-panel" style="margin-bottom:12px;">
 <div class="table-header">
 <h2>Subcontracted Work Orders</h2>

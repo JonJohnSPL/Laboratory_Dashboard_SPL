@@ -69,6 +69,33 @@
     check(JSON.parse(localStorage.getItem(STORAGE_KEY))[0].stage === 'running', 'Modal can move the order back to Running');
     closeModal();
 
+    WOs = [normalizeWorkOrder({id:'sub-check', number:'4001', dueDate:'2026-11-13', stage:'running',
+      testRows:[{id:'s1',sampleId:'001',testCode:'C6GAS'}, {id:'s2',sampleId:'002',testCode:'C6GAS'}],
+      subcontractedTests:[{rowKey:'s1',labId:'lab-a'}, {rowKey:'s2',labId:'lab-b'}]})];
+    switchView('subcontracted');
+    const subList = document.getElementById('subcontracted-work-list');
+    check(subList.querySelectorAll('tbody tr').length === 2, 'Subcontracted groups appear separately');
+    setSubcontractGroupComplete('sub-check', 'lab-a', true);
+    check(subList.querySelectorAll('tbody tr').length === 1, 'Completed subcontract group is hidden');
+    check(WOs[0].stage === 'running', 'Completing outside work does not complete in-house work');
+    await saveData();
+    lastLoadedWorkOrdersRaw = '';
+    await loadData();
+    document.getElementById('subcontract-show-completed').click();
+    check(subList.querySelectorAll('tbody tr').length === 2 && subList.textContent.includes('Completed'), 'Completion persists and can be shown');
+    const subFrom = document.getElementById('subcontract-due-from');
+    const subThrough = document.getElementById('subcontract-due-through');
+    subFrom.value = '2026-11-13'; subThrough.value = '2026-11-13'; renderSubcontractedWorkOrders();
+    check(subList.querySelectorAll('tbody tr').length === 2, 'Due date range includes its boundaries');
+    subFrom.value = '2026-11-14'; renderSubcontractedWorkOrders();
+    check(subList.textContent.includes('end date'), 'Invalid due date range is explained');
+    subThrough.value = ''; renderSubcontractedWorkOrders();
+    check(!subList.querySelectorAll('tbody tr').length, 'Due date range filters rows');
+    subFrom.value = ''; renderSubcontractedWorkOrders();
+    setSubcontractGroupComplete('sub-check', 'lab-a', false);
+    check(WOs[0].subcontractedTests.every(item => !item.completedAt), 'Completed subcontract group can be reopened');
+    document.getElementById('subcontract-show-completed').click();
+
     WOs = [
       {id:'due',number:'1001',client:'Calendar Client',dueDate:'2026-11-13',priority:'HIGH',stage:'running',samples:[{sampleId:'001'}],testRows:[{id:'due-test',sampleId:'001',testCode:'C6GAS'}]},
       {id:'conflict',number:'1002',client:'Other Client',dueDate:'2026-11-20',priority:'LOW',stage:'running',samples:[{sampleId:'001',dueDate:'11/21/26'}]},
@@ -152,7 +179,7 @@
     }
     const byId = id => document.getElementById(id);
     check(!document.querySelector('#wo-table .work-order-select, #pending-wo-table .work-order-select'), 'Original work order tables have no bulk controls');
-    check(byId('view-schedule-btn').nextElementSibling === byId('view-complete-btn'), 'Mark Complete follows Daily Scheduling');
+    check(byId('view-subcontracted-btn').nextElementSibling === byId('view-complete-btn'), 'Mark Complete follows Subcontracted Work Orders');
     byId('view-complete-btn').click();
     check(byId('complete-screen').classList.contains('active'), 'Mark Complete opens a dedicated view');
     const checkbox = id => byId('complete-wo-tbody').querySelector('.work-order-select[value="' + id + '"]');
