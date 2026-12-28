@@ -69,32 +69,50 @@
     check(JSON.parse(localStorage.getItem(STORAGE_KEY))[0].stage === 'running', 'Modal can move the order back to Running');
     closeModal();
 
-    WOs = [normalizeWorkOrder({id:'sub-check', number:'4001', dueDate:'2026-11-13', stage:'running',
-      testRows:[{id:'s1',sampleId:'001',testCode:'C6GAS'}, {id:'s2',sampleId:'002',testCode:'C6GAS'}],
-      subcontractedTests:[{rowKey:'s1',labId:'lab-a'}, {rowKey:'s2',labId:'lab-b'}]})];
+    WOs = [
+      {id:'sub-check', number:'4001', dueDate:'2026-11-13', stage:'pending',
+        testRows:[{id:'s1',sampleId:'001',testCode:'C6GAS'}, {id:'s2',sampleId:'002',testCode:'C6GAS'}],
+        subcontractedTests:[{rowKey:'s1',labId:'lab-a',completedAt:'2026-11-12'}, {rowKey:'s2',labId:'lab-b'}]},
+      {id:'sub-already-done', number:'4002', dueDate:'2026-11-14', stage:'done',
+        testRows:[{id:'s3',sampleId:'003',testCode:'C6GAS'}], subcontractedTests:[{rowKey:'s3',labId:'lab-b'}]}
+    ].map(normalizeWorkOrder);
     switchView('subcontracted');
     const subList = document.getElementById('subcontracted-work-list');
-    check(subList.querySelectorAll('tbody tr').length === 2, 'Subcontracted groups appear separately');
-    setSubcontractGroupComplete('sub-check', 'lab-a', true);
-    check(subList.querySelectorAll('tbody tr').length === 1, 'Completed subcontract group is hidden');
-    check(WOs[0].stage === 'running', 'Completing outside work does not complete in-house work');
-    await saveData();
+    const subRows = () => [...subList.querySelectorAll('tbody tr')];
+    const subAction = (row, label) => [...row.querySelectorAll('button')].find(button => button.textContent === label);
+    check(subRows().length === 2 && subRows().every(row => row.cells[0].textContent === '4001'),
+      'Existing Done orders are hidden and open orders appear for each lab');
+    subAction(subRows()[0], 'Mark Complete').click();
+    check(WOs[0].stage === 'done' && WOs[0].complete && !subRows().length, 'Mark Complete hides every lab for the work order');
+    check(document.getElementById('p-wo').textContent === '0', 'Completed subcontracted orders no longer count as pending');
+    await new Promise(resolve => setTimeout(resolve, 700));
     lastLoadedWorkOrdersRaw = '';
     await loadData();
-    document.getElementById('subcontract-show-completed').click();
-    check(subList.querySelectorAll('tbody tr').length === 2 && subList.textContent.includes('Completed'), 'Completion persists and can be shown');
+    check(!subRows().length, 'Completed orders stay hidden after reload');
+    const showCompleted = document.getElementById('subcontract-show-completed');
+    showCompleted.click();
+    check(subRows().length === 3 && subRows().every(row => row.cells[7].textContent === 'Completed'), 'Show completed reveals Done orders from both completion paths');
     const subFrom = document.getElementById('subcontract-due-from');
     const subThrough = document.getElementById('subcontract-due-through');
     subFrom.value = '2026-11-13'; subThrough.value = '2026-11-13'; renderSubcontractedWorkOrders();
     check(subList.querySelectorAll('tbody tr').length === 2, 'Due date range includes its boundaries');
-    subFrom.value = '2026-11-14'; renderSubcontractedWorkOrders();
+    subFrom.value = '2026-11-15'; renderSubcontractedWorkOrders();
     check(subList.textContent.includes('end date'), 'Invalid due date range is explained');
     subThrough.value = ''; renderSubcontractedWorkOrders();
     check(!subList.querySelectorAll('tbody tr').length, 'Due date range filters rows');
     subFrom.value = ''; renderSubcontractedWorkOrders();
-    setSubcontractGroupComplete('sub-check', 'lab-a', false);
-    check(WOs[0].subcontractedTests.every(item => !item.completedAt), 'Completed subcontract group can be reopened');
-    document.getElementById('subcontract-show-completed').click();
+    subAction(subRows()[0], 'Reopen').click();
+    check(WOs[0].stage === 'pending' && !WOs[0].complete, 'Reopening a fully subcontracted order returns it to Results Pending');
+    showCompleted.click();
+    check(subRows().length === 2 && subRows().every(row => row.cells[7].textContent === 'Open'), 'Reopening reveals every lab by default');
+    subAction(subRows()[0], '4001').click();
+    const modalDone = document.getElementById('modal-done-btn');
+    check(modalDone.textContent === 'Done', 'The modal reflects the reopened work order');
+    modalDone.click();
+    closeModal();
+    check(!subRows().length, 'Using Done in the modal also hides every subcontracted row');
+    await new Promise(resolve => setTimeout(resolve, 700));
+    check(JSON.parse(localStorage.getItem(STORAGE_KEY)).find(wo => wo.id === 'sub-check').stage === 'done', 'Modal Done saves without requiring a second action');
 
     WOs = [
       {id:'due',number:'1001',client:'Calendar Client',dueDate:'2026-11-13',priority:'HIGH',stage:'running',samples:[{sampleId:'001'}],testRows:[{id:'due-test',sampleId:'001',testCode:'C6GAS'}]},
@@ -234,10 +252,13 @@
     check(savedWOs.find(w => w.id === 'due').dueDate === '2026-11-14', 'Edited due date persists');
     filter('complete-wo-stage', 'pending');
     checkbox('pending').click();
+    checkbox('sub').click();
     window.confirm = () => true;
     submit.click();
     window.confirm = originalConfirm;
     check(WOs.find(w => w.id === 'pending').stage === 'done', 'Results Pending orders can also be completed');
+    switchView('subcontracted');
+    check(!subRows().length, 'Bulk completion also hides the subcontracted work order');
     const frame = document.createElement('iframe');
     frame.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;border:0';
     const loaded = new Promise(resolve => frame.onload = resolve);
@@ -292,7 +313,7 @@
     check(invalidRejected, 'Reject impossible imported date');
     check(!failures.length, failures.join('; '));
     switchView('calendar');
-    result.textContent = 'PASS: queue test column visibility, calendar views and filters, modal due date editing, navigation, bulk completion, and import date validation and conflict resolution.';
+    result.textContent = 'PASS: queue columns, calendar and date filters, modal edits, shared work order completion, and import date validation.';
   } catch (error) {
     result.textContent = `FAIL: ${error.stack}`;
   }

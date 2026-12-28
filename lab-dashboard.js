@@ -103,7 +103,7 @@ const { buildTestRowKey, getLegacyTestRows, getAssignmentIdentity } = window.Lab
 function normalizeSubcontractedTests(list){ return (Array.isArray(list) ? list : []).map(item => {
 const identity = getAssignmentIdentity(item);
 if(!identity) return null;
-return { id:String(item?.id || `sub-${identity.rowKey}`), ...identity, sampleId:String(item?.sampleId || ''), testType:normalizeTestCode(item?.testType || item?.type || item?.testCode) || String(item?.testType || ''), testCode:String(item?.testCode || ''), subcontractedAt:String(item?.subcontractedAt || item?.createdAt || todayISO()), completedAt:String(item?.completedAt || '') };
+return { id:String(item?.id || `sub-${identity.rowKey}`), ...identity, sampleId:String(item?.sampleId || ''), testType:normalizeTestCode(item?.testType || item?.type || item?.testCode) || String(item?.testType || ''), testCode:String(item?.testCode || ''), subcontractedAt:String(item?.subcontractedAt || item?.createdAt || todayISO()) };
 }).filter(Boolean);
 }
 function getAllTestRowsForWO(w){ const testRows = Array.isArray(w?.testRows) ? w.testRows : [];
@@ -752,7 +752,7 @@ const selectedKeys = [...document.querySelectorAll('#subcontract-test-list input
 if(!selectedKeys.length){ alert('Select at least one test to subcontract.'); return; }
 const rows = new Map(getAllTestRowsForWO(wo).map(row => [row.rowKey, row]));
 const existing = new Map(normalizeSubcontractedTests(wo.subcontractedTests).map(item => [item.rowKey, item]));
-selectedKeys.forEach(rowKey => { const row = rows.get(rowKey); if(!row) return; const testType = row.testType || getCanonicalTestTypeForRow(row); existing.set(rowKey, { ...(existing.get(rowKey) || {}), id:existing.get(rowKey)?.id || `sub-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, rowKey, labId:lab.id, labName:lab.name, sampleId:String(row.sampleId || ''), testType, testCode:String(row.testCode || getTestLabel(testType) || ''), subcontractedAt:existing.get(rowKey)?.subcontractedAt || todayISO(), completedAt:existing.get(rowKey)?.labId === lab.id ? existing.get(rowKey)?.completedAt || '' : '' }); });
+selectedKeys.forEach(rowKey => { const row = rows.get(rowKey); if(!row) return; const testType = row.testType || getCanonicalTestTypeForRow(row); existing.set(rowKey, { ...(existing.get(rowKey) || {}), id:existing.get(rowKey)?.id || `sub-${Date.now()}-${Math.random().toString(36).slice(2,6)}`, rowKey, labId:lab.id, labName:lab.name, sampleId:String(row.sampleId || ''), testType, testCode:String(row.testCode || getTestLabel(testType) || ''), subcontractedAt:existing.get(rowKey)?.subcontractedAt || todayISO() }); });
 wo.subcontractedTests = [...existing.values()];
 syncWorkOrderStageAfterSubcontract(wo);
 normalizeScheduleState();
@@ -760,34 +760,70 @@ closeSubcontractModal();
 render();
 scheduleSave();
 }
-function buildSubcontractedWorkRows(){ const rows = [];
-WOs.forEach(wo => { const grouped = new Map(); getSubcontractedRowsForWO(wo).forEach(item => { const labName = item.labName || 'Unassigned Lab'; const labKey = item.labId || labName; const key = `${wo.id}::${labKey}`; if(!grouped.has(key)) grouped.set(key, { wo, labKey, labName, items:[], sampleIds:new Set(), testLabels:new Set(), dates:[] }); const group = grouped.get(key); group.items.push(item); if(item.sampleId || item.row?.sampleId) group.sampleIds.add(item.sampleId || item.row?.sampleId); const testType = item.testType || item.row?.testType || getCanonicalTestTypeForRow(item.row); group.testLabels.add(testType ? getTestLabel(testType) : (item.testCode || 'Unmapped Test')); if(item.subcontractedAt) group.dates.push(item.subcontractedAt); }); grouped.forEach(group => rows.push(group)); });
-rows.sort((a,b) => { const ad = parseDate(a.wo.dueDate)?.getTime() || 9999999999999; const bd = parseDate(b.wo.dueDate)?.getTime() || 9999999999999; if(ad !== bd) return ad - bd; return String(a.wo.number || '').localeCompare(String(b.wo.number || '')); });
-return rows;
+function buildSubcontractedWorkRows(){
+  const rows = WOs.flatMap(wo => {
+    const groups = new Map();
+    for(const item of getSubcontractedRowsForWO(wo)){
+      const labName = item.labName || 'Unassigned Lab';
+      const labKey = item.labId || labName;
+      if(!groups.has(labKey)) groups.set(labKey, { wo, labKey, labName, sampleIds:new Set(), testLabels:new Set(), dates:[] });
+      const group = groups.get(labKey);
+      const sampleId = item.sampleId || item.row?.sampleId;
+      if(sampleId) group.sampleIds.add(sampleId);
+      const testType = item.testType || item.row?.testType || getCanonicalTestTypeForRow(item.row);
+      group.testLabels.add(testType ? getTestLabel(testType) : (item.testCode || 'Unmapped Test'));
+      if(item.subcontractedAt) group.dates.push(item.subcontractedAt);
+    }
+    return [...groups.values()];
+  });
+  return rows.sort((a,b) => {
+    const aDue = parseDate(a.wo.dueDate)?.getTime() || 9999999999999;
+    const bDue = parseDate(b.wo.dueDate)?.getTime() || 9999999999999;
+    return aDue - bDue || a.wo.number.localeCompare(b.wo.number);
+  });
 }
-function renderSubcontractedWorkOrders(){ const container = document.getElementById('subcontracted-work-list');
-if(!container) return;
-const from = document.getElementById('subcontract-due-from').value;
-const through = document.getElementById('subcontract-due-through').value;
-const showCompleted = document.getElementById('subcontract-show-completed').checked;
-const invalidRange = from && through && from > through;
-const rows = invalidRange ? [] : buildSubcontractedWorkRows().filter(row => {
-  const complete = row.items.every(item => item.completedAt);
-  const dueDate = window.LabWipDates.iso(row.wo.dueDate);
-  return (showCompleted || !complete) && (!(from || through) || (dueDate && (!from || dueDate >= from) && (!through || dueDate <= through)));
-});
-if(!rows.length){ container.innerHTML = `<div class="schedule-empty">${invalidRange ? 'The end date must be on or after the start date.' : 'No subcontracted work orders match these filters.'}</div>`; return; }
-container.innerHTML = `<div class="subcontract-table-wrap"><table class="subcontract-table"><thead><tr><th>WO</th><th>Client</th><th>Lab</th><th>Tests</th><th>Samples</th><th>Due Date</th><th>Subcontract Date</th><th>Status</th><th>Actions</th></tr></thead><tbody>${rows.map(row => { const dateValue = row.dates.sort()[0] || ''; const complete = row.items.every(item => item.completedAt); return `<tr><td><button type="button" class="subcontract-link" onclick="openModal('${esc(row.wo.id)}')">${esc(row.wo.number || '')}</button></td><td>${esc(getWorkOrderClientLabel(row.wo))}</td><td>${esc(row.labName)}</td><td>${esc([...row.testLabels].join(' | '))}</td><td>${esc([...row.sampleIds].filter(Boolean).join(' | ') || 'Unassigned')}</td><td>${esc(fmtDate(row.wo.dueDate) || 'Not set')}</td><td>${esc(fmtDate(dateValue) || dateValue || 'Not set')}</td><td>${complete ? 'Completed' : 'Open'}</td><td><button type="button" class="act-btn" onclick="setSubcontractGroupComplete('${esc(row.wo.id)}','${encodeURIComponent(row.labKey)}',${!complete})">${complete ? 'Reopen' : 'Mark Complete'}</button><button type="button" class="act-btn" onclick="openSubcontractModal('${esc(row.wo.id)}')">Edit</button><button type="button" class="act-btn" onclick="undoSubcontractGroup('${esc(row.wo.id)}','${encodeURIComponent(row.labKey)}')">Undo</button></td></tr>`; }).join('')}</tbody></table></div>`;
-}
-function setSubcontractGroupComplete(woId, labKeyEncoded, complete){
-const wo = WOs.find(item => item.id === woId);
-if(!wo) return;
-const labKey = decodeURIComponent(String(labKeyEncoded || ''));
-const completedAt = complete ? new Date().toISOString() : '';
-wo.subcontractedTests = normalizeSubcontractedTests(wo.subcontractedTests).map(item =>
-  (item.labId || getSubcontractLabName(item.labId, item.labName)) === labKey ? { ...item, completedAt } : item);
-render();
-scheduleSave();
+function renderSubcontractedWorkOrders(){
+  const container = document.getElementById('subcontracted-work-list');
+  if(!container) return;
+  const from = document.getElementById('subcontract-due-from').value;
+  const through = document.getElementById('subcontract-due-through').value;
+  const showCompleted = document.getElementById('subcontract-show-completed').checked;
+  const invalidRange = from && through && from > through;
+  const rows = invalidRange ? [] : buildSubcontractedWorkRows().filter(({wo}) => {
+    if(!showCompleted && wo.stage === WO_STAGE.DONE) return false;
+    if(!from && !through) return true;
+    const dueDate = window.LabWipDates.iso(wo.dueDate);
+    return dueDate && (!from || dueDate >= from) && (!through || dueDate <= through);
+  });
+  if(!rows.length){
+    const message = invalidRange ? 'The end date must be on or after the start date.' : 'No subcontracted work orders match these filters.';
+    container.innerHTML = `<div class="schedule-empty">${message}</div>`;
+    return;
+  }
+  const body = rows.map(({wo, labKey, labName, sampleIds, testLabels, dates}) => {
+    const complete = wo.stage === WO_STAGE.DONE;
+    const subcontractDate = dates.sort()[0] || '';
+    const id = esc(wo.id);
+    return `<tr>
+      <td><button type="button" class="subcontract-link" data-wo-id="${id}" onclick="openModal(this.dataset.woId)">${esc(wo.number)}</button></td>
+      <td>${esc(getWorkOrderClientLabel(wo))}</td>
+      <td>${esc(labName)}</td>
+      <td>${esc([...testLabels].join(' | '))}</td>
+      <td>${esc([...sampleIds].join(' | ') || 'Unassigned')}</td>
+      <td>${esc(fmtDate(wo.dueDate) || 'Not set')}</td>
+      <td>${esc(fmtDate(subcontractDate) || subcontractDate || 'Not set')}</td>
+      <td>${complete ? 'Completed' : 'Open'}</td>
+      <td>
+        <button type="button" class="act-btn" data-wo-id="${id}" onclick="toggleDone(this.dataset.woId)">${complete ? 'Reopen' : 'Mark Complete'}</button>
+        ${complete ? '' : `<button type="button" class="act-btn" data-wo-id="${id}" onclick="openSubcontractModal(this.dataset.woId)">Edit</button>`}
+        <button type="button" class="act-btn" data-wo-id="${id}" data-lab-key="${esc(encodeURIComponent(labKey))}" onclick="undoSubcontractGroup(this.dataset.woId, this.dataset.labKey)">Undo</button>
+      </td>
+    </tr>`;
+  }).join('');
+  container.innerHTML = `<div class="subcontract-table-wrap"><table class="subcontract-table">
+    <thead><tr><th>WO</th><th>Client</th><th>Lab</th><th>Tests</th><th>Samples</th><th>Due Date</th><th>Subcontract Date</th><th>Status</th><th>Actions</th></tr></thead>
+    <tbody>${body}</tbody>
+  </table></div>`;
 }
 function undoSubcontractGroup(woId, labKeyEncoded){ const wo = WOs.find(item => item.id === woId);
 if(!wo) return;
@@ -1030,15 +1066,22 @@ const isPdf = (file.type === 'application/pdf') || name.toLowerCase().endsWith('
 if(!isPdf){ alert('Please select a PDF file.'); event.target.value = ''; return; } const reader = new FileReader(); reader.onload = () => { modalPdfAttachment = { name, type:'application/pdf', size:Number(file.size || 0), dataUrl:String(reader.result || '') }; renderPdfAttachmentInfo(); }; reader.onerror = () => { alert('Unable to read PDF file.'); event.target.value = ''; }; reader.readAsDataURL(file); }
 function updateStats(){ const now=new Date();now.setHours(0,0,0,0);
 const running=WOs.filter(w=>w.stage===WO_STAGE.RUNNING && !isFullySubcontractedWO(w));
-const pending=WOs.filter(w=>w.stage===WO_STAGE.PENDING || isFullySubcontractedWO(w));
+const pending=WOs.filter(w=>w.stage!==WO_STAGE.DONE && (w.stage===WO_STAGE.PENDING || isFullySubcontractedWO(w)));
 const countOverdue = list => list.filter(w=>{const d=parseDate(w.dueDate); return d&&(d-now)<0;}).length;
 const countHigh = list => list.filter(w=>w.priority==='CRITICAL'||w.priority==='HIGH').length;
 document.getElementById('s-wo').textContent=running.length; document.getElementById('s-tests').textContent=running.reduce((s,w)=>s+getWOTestTotal(w),0); document.getElementById('s-overdue').textContent=countOverdue(running); document.getElementById('s-time').textContent=fmtMOrZero(running.reduce((s,w)=>s+calcM(w),0)); document.getElementById('s-pri').textContent=countHigh(running);
 const pendingCount = document.getElementById('p-wo');
 if(pendingCount){ document.getElementById('p-wo').textContent=pending.length; document.getElementById('p-tests').textContent=pending.reduce((s,w)=>s+getWOTestTotal(w),0); document.getElementById('p-overdue').textContent=countOverdue(pending); document.getElementById('p-time').textContent=fmtMOrZero(pending.reduce((s,w)=>s+calcM(w),0)); document.getElementById('p-pri').textContent=countHigh(pending); }
 }
-function toggleDone(id){ const w=WOs.find(x=>x.id===id);
-if(w){ setWorkOrderStage(w, w.stage === WO_STAGE.DONE ? WO_STAGE.RUNNING : WO_STAGE.DONE); normalizeScheduleState(); render(); } }
+function toggleDone(id){
+  const w = WOs.find(x => x.id === id);
+  if(!w) return;
+  if(w.stage !== WO_STAGE.DONE){
+    moveWorkOrderStage(id, WO_STAGE.DONE);
+    return;
+  }
+  moveWorkOrderStage(id, isFullySubcontractedWO(w) ? WO_STAGE.PENDING : WO_STAGE.RUNNING);
+}
 function renderWorkOrderProjectOptions(clientId = '', selectedProjectId = ''){
 const select = document.getElementById('f-project-id');
 if(!select) return;
