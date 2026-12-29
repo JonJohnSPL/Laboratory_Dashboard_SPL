@@ -52,6 +52,7 @@
     ].map(normalizeWorkOrder));
     switchView('pending');
     const pending = document.getElementById('pending-wo-table');
+    check(document.querySelector('#pending-screen #work-order-toolbar'), 'Results Pending displays the queue toolbar');
     const pendingHasColumn = key => !!pending.querySelector('th.col-' + key);
     const checkPendingLayout = () => {
       const headerCount = pending.tHead.rows[0].cells.length;
@@ -64,6 +65,28 @@
       'Results Pending shows populated test columns and hides empty ones');
     check(pending.querySelector('td.col-C6GAS').textContent === '2', 'Results Pending shows the test count');
     checkPendingLayout();
+    queueSearch.value = '3004';
+    queueSearch.dispatchEvent(new Event('input'));
+    check(pending.querySelectorAll('tr.wo-clickable-row').length === 1 && pendingHasColumn('C6GAS') && !pendingHasColumn('C6LIQ'),
+      'Results Pending search filters rows and test columns');
+    queueSearch.value = '';
+    queueSearch.dispatchEvent(new Event('input'));
+    const groupBy = document.getElementById('grp-by');
+    groupBy.value = 'none';
+    groupBy.dispatchEvent(new Event('change'));
+    const sortField = document.getElementById('sort-field');
+    const sortDir = document.getElementById('sort-dir');
+    sortField.value = 'number';
+    sortDir.value = 'desc';
+    sortDir.dispatchEvent(new Event('change'));
+    check(pending.querySelector('tr.wo-clickable-row').dataset.id === 'pending-liquid', 'Results Pending sort controls order rows');
+    pending.querySelector('th.col-number').click();
+    check(pending.querySelector('tr.wo-clickable-row').dataset.id === 'pending-gas' && sortDir.value === 'asc',
+      'Results Pending header sorting updates the toolbar');
+    document.querySelector('#work-order-toolbar .sort-priority-btn').click();
+    check(sortField.value === 'priority' && sortDir.value === 'asc', 'Priority First resets Results Pending sorting');
+    groupBy.value = 'client';
+    groupBy.dispatchEvent(new Event('change'));
     WOs = WOs.filter(w => w.id !== 'pending-liquid');
     render();
     check(!pendingHasColumn('C6LIQ') && pendingHasColumn('C6GAS'), 'Results Pending updates columns when data changes');
@@ -72,6 +95,7 @@
     check(!pending.querySelector('th.num') && pendingHasColumn('number'), 'Empty Results Pending keeps standard fields');
     checkPendingLayout();
     switchView('queue');
+    check(document.querySelector('#queue-screen #work-order-toolbar'), 'Toolbar returns to Queue when switching tabs');
 
     WOs = [normalizeWorkOrder({id:'partial-sub', number:'3004', stage:'running',
       testRows:[{id:'r1',sampleId:'001',testCode:'C6GAS'}, {id:'r2',sampleId:'002',testCode:'C6GAS'}],

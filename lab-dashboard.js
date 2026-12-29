@@ -319,6 +319,10 @@ if(dif===0)return{label:'DUE TODAY',cls:'sb-warn',overdue:false,dl:'Due today'};
 function switchView(view){ const nextView = ['schedule','pending','calendar','complete','subcontracted'].includes(view) ? view : 'queue';
 if(appView !== nextView) selectedWorkOrderIds.clear();
 appView = nextView;
+if(appView === 'queue' || appView === 'pending'){
+  const screen = document.getElementById(`${appView}-screen`);
+  screen.insertBefore(document.getElementById('work-order-toolbar'), screen.querySelector('.table-container'));
+}
 for(const name of ['queue','pending','schedule','calendar','complete','subcontracted']){
 document.getElementById(`${name}-screen`).classList.toggle('active', appView === name);
 document.getElementById(`view-${name}-btn`).classList.toggle('active', appView === name);
@@ -1010,7 +1014,7 @@ head.querySelectorAll('th').forEach(th => th.classList.remove('sorted-asc','sort
 const activeSortTh = head.querySelector(`th.sortable[onclick="clickSort('${sortState.field}')"]`);
 if(activeSortTh) activeSortTh.classList.add(sortState.dir === 'asc' ? 'sorted-asc' : 'sorted-desc');
 const visibleCols = columns.length;
-const emptyLabel = isPending ? 'No work orders are waiting to report.' : 'No work orders match current filters.';
+const emptyLabel = isPending && !search ? 'No work orders are waiting to report.' : 'No work orders match current filters.';
 if(!sorted.length){ document.getElementById(tbodyId).innerHTML=`<tr><td colspan="${visibleCols}"><div class="empty-state"><div class="big"></div>${emptyLabel}</div></td></tr>`; updateStats(); renderSchedule(); const ts = new Date().toLocaleTimeString(); document.getElementById(isPending ? 'pending-last-update' : 'last-update').textContent=`Updated ${ts}`; return; } const groups={};
 if(grpBy==='none'){ groups['__all__']=sorted; } else if(grpBy==='client'){ for(const w of sorted){ const k=getWorkOrderClientLabel(w)||'Unassigned';
 if(!groups[k])groups[k]=[]; groups[k].push(w); } } else if(grpBy==='priority'){ for(const w of sorted){ const k=w.priority||'NONE';
