@@ -46,8 +46,31 @@
     check(hasColumn('GC-BFVC10MZ'), 'Completed work can add a test column');
     queueShowDone.click();
     check(!hasColumn('GC-BFVC10MZ'), 'Hiding completed work removes its test column');
+    WOs.push(...[
+      {id:'pending-gas', number:'3004', stage:'pending', gas:2},
+      {id:'pending-liquid', number:'3005', stage:'pending', liq:1},
+    ].map(normalizeWorkOrder));
     switchView('pending');
-    check(!!document.querySelector('#pending-wo-table th.col-C10LIQ'), 'Results Pending uses its standard test columns');
+    const pending = document.getElementById('pending-wo-table');
+    const pendingHasColumn = key => !!pending.querySelector('th.col-' + key);
+    const checkPendingLayout = () => {
+      const headerCount = pending.tHead.rows[0].cells.length;
+      for (const row of pending.tBodies[0].rows) {
+        check([...row.cells].reduce((total, cell) => total + cell.colSpan, 0) === headerCount,
+          'Results Pending rows match visible headers');
+      }
+    };
+    check(pendingHasColumn('C6GAS') && pendingHasColumn('C6LIQ') && !pendingHasColumn('C10LIQ'),
+      'Results Pending shows populated test columns and hides empty ones');
+    check(pending.querySelector('td.col-C6GAS').textContent === '2', 'Results Pending shows the test count');
+    checkPendingLayout();
+    WOs = WOs.filter(w => w.id !== 'pending-liquid');
+    render();
+    check(!pendingHasColumn('C6LIQ') && pendingHasColumn('C6GAS'), 'Results Pending updates columns when data changes');
+    WOs = WOs.filter(w => w.id !== 'pending-gas');
+    render();
+    check(!pending.querySelector('th.num') && pendingHasColumn('number'), 'Empty Results Pending keeps standard fields');
+    checkPendingLayout();
     switchView('queue');
 
     WOs = [normalizeWorkOrder({id:'partial-sub', number:'3004', stage:'running',

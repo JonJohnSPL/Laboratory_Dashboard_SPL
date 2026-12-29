@@ -665,7 +665,7 @@ function renderTestCatalogList(){ const container = document.getElementById('tes
 if(!container) return;
 container.innerHTML = getTestDefinitions().map(def => { const detail = [`${def.minutes} min`, def.countMode === 'perRow' ? 'per row' : 'per sample', def.groupKey ? `group ${def.groupKey} rank ${def.groupRank}` : 'standalone'].join(' | '); return `<div style="border:1px solid var(--border);border-radius:6px;padding:8px;background:var(--surface);"> <div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;"> <div> <div style="color:var(--text);font-family:var(--sans);font-size:14px;">${esc(def.label)}</div> <div style="color:var(--muted);font-family:var(--mono);font-size:11px;">${esc(def.key)} | ${esc(detail)}</div> </div> <button type="button" class="act-btn" onclick="editTestCatalogEntry('${esc(def.id)}')">Edit</button> </div> </div>`; }).join('');
 }
-function renderDynamicTestUI(){ renderSortFieldOptions(); renderWorkOrderTableHeaders('pending-wo-table-head', COLUMN_DEFS); renderTestTypeOptions(); }
+function renderDynamicTestUI(){ renderSortFieldOptions(); renderTestTypeOptions(); }
 function aggregateCounts(workOrders){ const totals = blankCounts(); workOrders.forEach(w => { const counts = getWOCounts(w); TEST_CODES.forEach(code => { totals[code] += counts[code] || 0; }); });
 return totals;
 }
@@ -999,16 +999,12 @@ const isPending = appView === 'pending';
 const tableId = isPending ? 'pending-wo-table' : 'wo-table';
 const tbodyId = isPending ? 'pending-wo-tbody' : 'wo-tbody';
 const metricsByOrder = new Map(sorted.map(w => [w, getWOMetrics(w)]));
-let testColumns = getTestDefinitions();
-let columns = COLUMN_DEFS;
-if(!isPending){
-  testColumns = testColumns.filter(def => sorted.some(w => metricsByOrder.get(w).counts[def.key] > 0));
-  const visibleTestKeys = new Set(testColumns.map(def => def.key));
-  columns = COLUMN_DEFS.filter(col => !TEST_CODES.includes(col.key) || visibleTestKeys.has(col.key));
-  renderWorkOrderTableHeaders('wo-table-head', columns);
-  const width = columns.reduce((sum, col) => sum + col.width, 0);
-  document.getElementById(tableId).style.minWidth = `${width}px`;
-}
+const testColumns = getTestDefinitions().filter(def => sorted.some(w => metricsByOrder.get(w).counts[def.key] > 0));
+const visibleTestKeys = new Set(testColumns.map(def => def.key));
+const columns = COLUMN_DEFS.filter(col => !TEST_CODES.includes(col.key) || visibleTestKeys.has(col.key));
+renderWorkOrderTableHeaders(`${tableId}-head`, columns);
+const width = columns.reduce((sum, col) => sum + col.width, 0);
+document.getElementById(tableId).style.minWidth = `${width}px`;
 const head = document.getElementById(`${tableId}-head`);
 head.querySelectorAll('th').forEach(th => th.classList.remove('sorted-asc','sorted-desc'));
 const activeSortTh = head.querySelector(`th.sortable[onclick="clickSort('${sortState.field}')"]`);
